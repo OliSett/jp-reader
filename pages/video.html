@@ -1,0 +1,170 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>JP Reader — Video</title><link rel="stylesheet" href="ui.css">
+<style>
+  body{margin:0}
+  .top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line)}
+  .top b{font-size:16px;margin-right:6px}
+  .top .btn{padding:6px 10px;font-size:13px}
+  .top .sp{flex:1}
+  .file{position:relative;overflow:hidden}
+  .file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+  .main{display:flex;gap:0;height:calc(100vh - 57px)}
+  .stage{flex:1;min-width:0;display:flex;flex-direction:column;background:#000}
+  .vwrap{position:relative;flex:1;display:flex;align-items:center;justify-content:center;background:#000;min-height:200px}
+  video{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;background:#000}
+  .overlay{position:absolute;left:4%;right:4%;bottom:12%;text-align:center;pointer-events:none}
+  .overlay .line{display:inline-block;pointer-events:auto;background:rgba(0,0,0,.62);color:#fff;border-radius:8px;padding:6px 14px;
+    font:600 var(--sub,30px)/1.45 "Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif;text-shadow:0 1px 2px #000;white-space:pre-wrap}
+  .overlay.hidden{display:none}
+  .vwrap.full{position:fixed;inset:0;z-index:50}
+  .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#bbb;text-align:center;padding:20px;font-size:15px;line-height:1.6}
+  video:not([src]){visibility:hidden}
+  .side{width:380px;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--card)}
+  .side .hd{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;font-size:13px}
+  .transcript{flex:1;overflow:auto;padding:6px 0}
+  .cue{display:grid;grid-template-columns:44px 1fr;gap:8px;padding:7px 14px;font-size:17px;line-height:1.6;border-left:3px solid transparent}
+  .cue .tm{font:12px/2 system-ui;color:var(--mute);cursor:pointer}
+  .cue .tx{white-space:pre-wrap}
+  .cue.now{background:#3e8ef714;border-left-color:var(--blue)}
+  .cue.i1 .tx::after{content:" i+1";font-size:10px;color:var(--green);vertical-align:super}
+  .stats{font-size:12.5px;color:var(--mute)}
+  .keys{font-size:11.5px;color:var(--mute);padding:8px 14px;border-top:1px solid var(--line);line-height:1.6}
+  .overlay .line{color:var(--subcolor,#fff);background:rgba(0,0,0,var(--subbg,.62));font-size:calc(var(--sub,30px) * var(--subscale,1))}
+  .overlay{bottom:var(--subpos,12%)}
+  .overlay.serif .line{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif}
+  .overlay.outline .line{text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000,0 0 6px #000}
+  .side .hd{flex-wrap:wrap}
+  .side .hd .sp{flex:1}
+  .selbar{display:none;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--line);background:var(--card);font-size:13px}
+  body.selecting .selbar{display:flex}
+  body.selecting .cue{cursor:pointer}
+  body.selecting .cue .tx{pointer-events:none}
+  .cue.sel{background:#3e8ef72a;border-left-color:#3e8ef7}
+  body.selecting .cue::before{content:"";grid-column:1;grid-row:1;justify-self:end;align-self:start;margin-top:6px;width:16px;height:16px;border:2px solid var(--mute);border-radius:4px;display:none}
+  body.noside .side{display:none}
+  dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:16px;max-width:min(560px,92vw);width:100%;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+  dialog::backdrop{background:rgba(0,0,0,.45)}
+  dialog h3{margin:0 0 10px;font-size:16px}
+  dialog .row{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
+  dialog .row label{min-width:120px;font-size:13px;color:var(--mute)}
+  dialog input[type=text],dialog input[type=number]{flex:1;min-width:0;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:16px}
+  .list{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px;margin:8px 0}
+  .list .it{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px;line-height:1.45}
+  .list .it:last-child{border-bottom:0}
+  .list .it:hover{background:#3e8ef710}
+  .list .it small{color:var(--mute);display:block}
+  .msg{font-size:13px;color:var(--mute);min-height:18px}
+  .fsx{display:none;position:absolute;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));z-index:6;background:rgba(0,0,0,.55);color:#fff;border:0;border-radius:20px;padding:8px 13px;font-size:15px}
+  .fsside{display:none;position:absolute;top:max(10px,env(safe-area-inset-top));right:calc(max(10px,env(safe-area-inset-right)) + 54px);z-index:6;background:rgba(0,0,0,.55);color:#fff;border:0;border-radius:20px;padding:8px 13px;font-size:15px}
+  /* full screen that keeps our subtitles (also on iPhone, where only the video element can go native full screen) */
+  body.fs .top{display:none}
+  body.fs .main{position:fixed;inset:0;height:auto;flex-direction:row;z-index:40;background:#000}
+  body.fs .stage{flex:1}
+  body.fs .vwrap{aspect-ratio:auto;flex:1;height:100%}
+  body.fs .fsx,body.fs .fsside{display:block}
+  body.fs .side{width:min(40%,420px);height:auto;border-left:1px solid #333}
+  body.fs .overlay .line{font-size:calc(var(--subfs,34px) * var(--subscale,1))}
+  @media (max-width:820px){
+    .main{flex-direction:column;height:auto}
+    .stage{flex:none}
+    .vwrap{aspect-ratio:16/9;flex:none}
+    .side{width:auto;border-left:0;height:55vh}
+    .overlay .line{font-size:var(--subm,19px)}
+    .keys{display:none}
+    body.fs .side{width:40%}
+  }
+  /* phone held upright in full screen: video on top, lines underneath */
+  @media (orientation:portrait) and (max-width:820px){
+    body.fs .main{flex-direction:column}
+    body.fs .stage{flex:1 1 auto}
+    body.fs .side{width:auto;height:42%;border-left:0;border-top:1px solid #333}
+    body.fs .overlay .line{font-size:calc(var(--subfsm,22px) * var(--subscale,1))}
+  }
+  /* phone turned sideways: video and lines side by side */
+  @media (max-height:500px) and (orientation:landscape){
+    .main{flex-direction:row;height:calc(100vh - 57px)}
+    .stage{flex:1}
+    .vwrap{aspect-ratio:auto;flex:1}
+    .side{width:40%;height:auto;border-left:1px solid var(--line)}
+  }
+</style></head>
+<body>
+<div class="top">
+  <b>🎬 Video</b>
+  <label class="btn file">Open video<input type="file" id="vfile" accept="video/*,.mkv,.mp4,.webm,.mov,.m4v"></label>
+  <label class="btn g file">Open subtitles<input type="file" id="sfile" accept=".srt,.vtt,.ass,.ssa,text/plain"></label>
+  <button class="btn g" id="libBtn" title="Your own video library (Jellyfin)">📺 Library</button>
+  <button class="btn g" id="jimakuBtn" title="Find Japanese subtitles on Jimaku">🔎 Jimaku</button>
+  <button class="btn g" id="styleBtn" title="Subtitle look">Aa</button>
+  <button class="btn g" id="sideBtn" title="Show/hide the subtitle list">☰ Lines</button>
+  <span class="stats" id="names"></span>
+  <span class="sp"></span>
+  <button class="btn g" id="offMinus" title="Subtitles earlier (Z)">−0.25s</button>
+  <span class="stats" id="offset">sync 0.00s</span>
+  <button class="btn g" id="offPlus" title="Subtitles later (X)">+0.25s</button>
+  <button class="btn g" id="auto" title="Pause at the end of every subtitle (A)">Auto-pause: off</button>
+  <button class="btn g" id="subsBtn" title="Show/hide subtitles (S)">Subs: on</button>
+  <span class="stats" title="Which lines count as i+1: the one new word must be within this frequency range (empty = any)">i+1 words ranked <input id="i1lo" type="number" min="0" step="1000" placeholder="1" style="width:70px"> – <input id="i1hi" type="number" min="0" step="1000" placeholder="any" style="width:70px"></span>
+  <button class="btn g" id="speed" title="Playback speed ([ slower, ] faster)">Speed 1×</button>
+  <button class="btn g" id="full" title="Full screen with subtitles">⛶</button>
+</div>
+<div class="main">
+  <div class="stage">
+    <div class="vwrap" id="vwrap">
+      <video id="video" controls playsinline preload="metadata"></video>
+      <div class="overlay" id="overlay"></div>
+      <button class="fsside" id="fsSide" title="Show/hide the subtitle list">☰</button>
+      <button class="fsx" id="fsExit" title="Leave full screen">✕</button>
+      <div class="empty" id="empty">Open a video (MP4/WebM/MOV) and its Japanese subtitles (SRT, VTT or ASS).<br>Words are highlighted by what you know in Anki — tap or hover them for meanings and cards.</div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="hd"><span id="cov" class="stats">No subtitles loaded</span><span class="sp"></span><button class="btn g" id="selBtn" title="Pick several lines and add their new words to Anki">Select lines</button></div>
+    <div class="transcript" id="transcript"></div>
+    <div class="selbar"><span id="selCount">Tap lines to select them</span><span class="sp" style="flex:1"></span><button class="btn g" id="selAll">i+1 lines</button><button class="btn" id="selAdd" disabled>Add words…</button></div>
+    <div class="keys">Space play/pause · ←/→ previous/next line · R replay line · A auto-pause · S subtitles · Z/X sync</div>
+  </div>
+</div>
+<dialog id="jimakuDlg">
+  <h3>Japanese subtitles from Jimaku</h3>
+  <div class="row"><input type="text" id="jq" placeholder="Anime title"><input type="number" id="jep" placeholder="Ep." min="0" style="max-width:80px;flex:none"><button class="btn" id="jgo">Search</button></div>
+  <div class="msg" id="jmsg"></div>
+  <div class="list" id="jlist"></div>
+  <div class="row"><button class="btn g" id="jback" hidden>← Back</button><span style="flex:1"></span><button class="btn g" id="jclose">Close</button></div>
+</dialog>
+<dialog id="libDlg">
+  <h3 id="libTitle">Video library (Jellyfin)</h3>
+  <div id="libLogin">
+    <div class="msg">Sign in to your Jellyfin server to watch your anime here with highlighted subtitles. Subtitles come from Jimaku, or from the episode itself if it has Japanese ones.</div>
+    <div class="row"><input type="text" id="jfUrl" placeholder="Server address, e.g. https://jellyfin.example.com"></div>
+    <div class="row"><input type="text" id="jfUser" placeholder="User name" autocomplete="off"><input type="password" id="jfPass" placeholder="Password" autocomplete="off"></div>
+    <div class="row"><button class="btn" id="jfLogin">Sign in</button></div>
+  </div>
+  <div class="msg" id="libMsg"></div>
+  <div class="list" id="libList"></div>
+  <div class="row"><button class="btn g" id="libBack" hidden>← Back</button><button class="btn g" id="libOut" hidden>Sign out</button><span style="flex:1"></span><button class="btn g" id="libClose">Close</button></div>
+</dialog>
+<dialog id="styleDlg">
+  <h3>Subtitle look</h3>
+  <div class="row"><label>Size</label><input type="range" id="stSize" min="60" max="200" step="5"><span id="stSizeV" class="stats"></span></div>
+  <div class="row"><label>Height from bottom</label><input type="range" id="stPos" min="2" max="45" step="1"><span id="stPosV" class="stats"></span></div>
+  <div class="row"><label>Text colour</label><input type="color" id="stColor"></div>
+  <div class="row"><label>Background</label><input type="range" id="stBg" min="0" max="100" step="5"><span id="stBgV" class="stats"></span></div>
+  <div class="row"><label>Font</label><select id="stFont"><option value="sans">Gothic (sans)</option><option value="serif">Mincho (serif)</option></select></div>
+  <div class="row"><label>Outline</label><input type="checkbox" id="stOutline"></div>
+  <div class="row"><span style="flex:1"></span><button class="btn g" id="stReset">Reset</button><button class="btn" id="stClose">Done</button></div>
+</dialog>
+<dialog id="addDlg">
+  <h3 id="addTitle">New words in the selected lines</h3>
+  <div class="msg">Words you don't have in Anki yet. Each card gets the line it came from.</div>
+  <div class="list" id="addList"></div>
+  <div class="row"><button class="btn g" id="addNone">None</button><button class="btn g" id="addAllW">All</button><span style="flex:1"></span><button class="btn g" id="addCancel">Cancel</button><button class="btn" id="addGo">Add</button></div>
+  <div class="msg" id="addMsg"></div>
+</dialog>
+<script src="../lib/kana.js"></script>
+<script src="../lib/archive.js"></script>
+<script src="../lib/subtitles.js"></script>
+<script src="api.js"></script>
+<script src="../content/content.js"></script>
+<script src="video.js"></script>
+</body></html>
