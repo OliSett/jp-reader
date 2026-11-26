@@ -263,39 +263,14 @@ window.__jarAfterStatus = updateCoverage;
 
 // ---------- Japanese subtitles from Jimaku ----------
 let autoSubs = false; // the current subtitles came from Jimaku automatically (so the next episode may replace them)
-/** "[Group] Some Anime - 03 (1080p).mkv" → { title: "Some Anime", ep: 3 } */
-function guessEpisode(name) {
-  let n = name.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[\[(【][^\])】]*[\])】]/g, ' ').replace(/[_.]/g, ' ');
-  let ep = null;
-  const m = n.match(/(?:\bS\d+\s*E|\bE(?:P|p)?\.?\s*|第|#|\s-\s*)(\d{1,4})(?:話|v\d)?\b/) || n.match(/\s(\d{1,3})(?:v\d)?\s*$/);
-  if (m) { ep = parseInt(m[1], 10); n = n.slice(0, m.index); }
-  const title = n.replace(/\b(1080p|720p|480p|2160p|x26[45]|hevc|aac|flac|web(-dl)?|bd(rip)?|multi.?subs?)\b/ig, ' ').replace(/\s+-\s*$/, '').replace(/\s+/g, ' ').trim();
-  return { title, ep };
-}
+const guessEpisode = JA.subs.guessEpisode;
 const SUB_RE = /\.(srt|ass|ssa|vtt)$/i;
-/** Turn a downloaded Jimaku file into subtitle text: plain subtitle files, or the matching file inside a zip. */
+/** Download a Jimaku file as subtitle text (a season zip is unpacked to this episode's file). */
 async function jimakuText(file, ep) {
-  const r = await bg('jimaku', { op: 'download', url: file.url, name: file.name });
-  if (r.text !== undefined) return { text: r.text, name: file.name };
-  if (r.zip) {
-    const files = await JA.archive.unzip(Uint8Array.from(atob(r.zip), c => c.charCodeAt(0)), n => SUB_RE.test(n));
-    const names = files.map(f => f.name).sort();
-    const pick = (ep !== null && names.find(n => guessEpisode(n.split('/').pop()).ep === ep)) || names[0];
-    if (!pick) throw new Error('No subtitle file inside that archive.');
-    const buf = files.find(f => f.name === pick).data;
-    let text = new TextDecoder('utf-8').decode(buf);
-    if (text.includes('\ufffd')) { try { text = new TextDecoder('shift_jis').decode(buf); } catch { /* keep */ } }
-    return { text, name: pick.split('/').pop() };
-  }
-  throw new Error('Could not read that file.');
+  const r = await bg('jimaku', { op: 'download', url: file.url, episode: ep });
+  return { text: r.text, name: r.name || file.name };
 }
-function bestFile(files, ep) {
-  const subs = files.filter(f => SUB_RE.test(f.name) || /\.zip$/i.test(f.name));
-  const forEp = ep === null ? subs : subs.filter(f => guessEpisode(f.name).ep === ep);
-  const pool = forEp.length ? forEp : (ep === null ? subs : []);
-  const rank = f => (/\.srt$/i.test(f.name) ? 0 : /\.(ass|ssa)$/i.test(f.name) ? 1 : /\.vtt$/i.test(f.name) ? 2 : 3);
-  return pool.sort((a, b) => rank(a) - rank(b))[0] || null;
-}
+const bestFile = JA.subs.bestFile;
 /** Opening a video: if there are no subtitles yet, fetch them from Jimaku by the file name. */
 async function autoJimaku(fileName) {
   let st; try { st = await bg('getState'); } catch { return; }

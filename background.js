@@ -204,13 +204,15 @@ List the blocks in reading order (right to left, top to bottom). Give each block
     if (op === 'download') {
       if (!/^https:\/\/jimaku\.cc\//.test(url)) throw new Error('Not a Jimaku file.');
       const buf = new Uint8Array(await (await get(url)).arrayBuffer());
+      const decode = b => { let t = new TextDecoder('utf-8').decode(b); if (t.includes('\ufffd')) { try { t = new TextDecoder('shift_jis').decode(b); } catch { /* keep utf-8 */ } } return t; };
       if (buf[0] === 0x50 && buf[1] === 0x4b) {
-        let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
-        return { zip: btoa(bin) };
+        // a zip of a whole season: take this episode's file
+        const files = (await JA.archive.unzip(buf, n => /\.(srt|ass|ssa|vtt)$/i.test(n))).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+        if (!files.length) throw new Error('No subtitle file inside that archive.');
+        const pick = (episode !== null && episode !== undefined && files.find(f => JA.subs.guessEpisode(f.name.split('/').pop()).ep === episode)) || files[0];
+        return { text: decode(pick.data), name: pick.name.split('/').pop() };
       }
-      let text = new TextDecoder('utf-8').decode(buf);
-      if (text.includes('\ufffd')) { try { text = new TextDecoder('shift_jis').decode(buf); } catch { /* keep utf-8 */ } }
-      return { text };
+      return { text: decode(buf) };
     }
     throw new Error('unknown Jimaku request');
   }
