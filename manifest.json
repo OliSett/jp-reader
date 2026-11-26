@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "JP Reader for Anki",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "Colours Japanese words by what you know in Anki, bulk-adds cards, and recommends anime, manga and novels at your level.",
   "browser_specific_settings": {
     "gecko": {
