@@ -14,6 +14,23 @@
   // ================= video side (frame that holds the video) =================
   const V = { video: null, cues: [], offset: 0, auto: false, show: true, cur: -1, pausedAt: -1, seekAt: 0, ov: null, line: null, timer: null, title: '' };
 
+  // subtitle look, shared by every site (Settings → the "Aa" button in the subtitle panel)
+  const STYLE0 = { size: 100, pos: 10, color: '#ffffff', bg: 66, serif: false, outline: false, top: false };
+  V.style = { ...STYLE0 };
+  function applyStyle() {
+    if (!V.ov) return;
+    const st = V.style;
+    V.ov.style.setProperty('--jar-sc', String((+st.size || 100) / 100));
+    V.ov.style.setProperty('--jar-col', st.color || '#fff');
+    V.ov.style.setProperty('--jar-bg', String(Math.max(0, Math.min(100, +st.bg)) / 100));
+    V.ov.classList.toggle('jar-serif', !!st.serif);
+    V.ov.classList.toggle('jar-outline', !!st.outline);
+    V.ov.classList.toggle('jar-top', !!st.top);
+    place();
+  }
+  browser.storage.local.get('subStyle').then(r => { V.style = { ...STYLE0, ...(r.subStyle || {}) }; applyStyle(); }).catch(() => {});
+  browser.storage.onChanged.addListener(ch => { if (ch.subStyle) { V.style = { ...STYLE0, ...(ch.subStyle.newValue || {}) }; applyStyle(); } });
+
   function allVideos(root = document, out = []) {
     for (const v of root.querySelectorAll('video')) out.push(v);
     for (const el of root.querySelectorAll('*')) if (el.shadowRoot) allVideos(el.shadowRoot, out);
@@ -36,8 +53,11 @@
       st.id = 'jar-subov-style';
       st.textContent = `
         #jar-subov{position:fixed;z-index:2147483646;pointer-events:none;display:flex;justify-content:center;align-items:flex-end;box-sizing:border-box;padding:0 4%;margin:0;border:0}
-        #jar-subov .jar-line{pointer-events:auto;display:inline-block;max-width:100%;box-sizing:border-box;background:rgba(0,0,0,.66);color:#fff;border-radius:8px;padding:.25em .7em;
-          font:600 var(--jar-fs,26px)/1.45 "Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif;text-shadow:0 1px 2px #000;white-space:pre-wrap;text-align:center;letter-spacing:.02em}
+        #jar-subov .jar-line{pointer-events:auto;display:inline-block;max-width:100%;box-sizing:border-box;background:rgba(0,0,0,var(--jar-bg,.66));color:var(--jar-col,#fff);border-radius:8px;padding:.25em .7em;
+          font:600 calc(var(--jar-fs,26px) * var(--jar-sc,1))/1.45 "Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif;text-shadow:0 1px 2px #000;white-space:pre-wrap;text-align:center;letter-spacing:.02em}
+        #jar-subov.jar-serif .jar-line{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif}
+        #jar-subov.jar-outline .jar-line{text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000,0 2px 0 #000,0 -2px 0 #000,2px 0 0 #000,-2px 0 0 #000}
+        #jar-subov.jar-top{align-items:flex-start}
         #jar-subov.off{display:none}`;
       (document.head || document.documentElement).appendChild(st);
     }
@@ -52,6 +72,7 @@
     ov.addEventListener('mouseover', e => { if (e.target.closest('.jar-w') && V.video && !V.video.paused) { V.video.pause(); V.hoverPaused = true; } });
     ov.addEventListener('pointerdown', e => { if (e.target.closest('.jar-w') && V.video && !V.video.paused) V.video.pause(); });
     V.ov = ov; V.line = line;
+    applyStyle();
     place();
     return ov;
   }
@@ -65,7 +86,10 @@
     const r = V.video.getBoundingClientRect();
     if (r.width < 100 || r.height < 60) { V.ov.style.display = 'none'; return; }
     V.ov.style.display = '';
-    Object.assign(V.ov.style, { left: r.left + 'px', width: r.width + 'px', top: r.top + 'px', height: (r.height * 0.9) + 'px' });
+    // position: % up from the bottom (0 = at the edge); "top" puts the line at the top of the picture
+    const pos = Math.max(0, Math.min(80, +V.style.pos || 10)) / 100;
+    if (V.style.top) Object.assign(V.ov.style, { left: r.left + 'px', width: r.width + 'px', top: (r.top + r.height * pos) + 'px', height: (r.height * (1 - pos)) + 'px' });
+    else Object.assign(V.ov.style, { left: r.left + 'px', width: r.width + 'px', top: r.top + 'px', height: (r.height * (1 - pos)) + 'px' });
     V.ov.style.setProperty('--jar-fs', Math.round(Math.max(15, Math.min(46, r.height * 0.052))) + 'px');
   }
 
@@ -208,7 +232,19 @@ video.jar-big.jar-big-top{bottom:auto!important;height:min(calc(100vw / var(--ja
     #jar-subside.jsb-phone{top:auto;left:0;right:0;bottom:0;width:auto;height:44vh;border-radius:14px 14px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.4);padding-bottom:env(safe-area-inset-bottom)}
     #jar-subside.jsb-phone.min{width:auto;height:auto}
     #jar-subside.jsb-phone button,#jar-subside.jsb-phone label.jsb-b{padding:8px 11px;font-size:14px}
-    #jar-subside.jsb-phone .jsb-cue{font-size:17px}`;
+    #jar-subside.jsb-phone .jsb-cue{font-size:17px}
+    #jar-subside .jsb-tool{flex:none;max-height:48%;overflow:auto;border-top:1px solid #333a;padding:8px 10px;display:flex;flex-direction:column;gap:7px;font-size:13px;color:#dde}
+    #jar-subside .jsb-tool[hidden]{display:none}
+    #jar-subside .jsb-tool label{display:flex;align-items:center;gap:8px}
+    #jar-subside .jsb-tool label > span{min-width:74px;color:#aab}
+    #jar-subside .jsb-tool input[type=range]{flex:1;min-width:0}
+    #jar-subside .jsb-tool input[type=text],#jar-subside .jsb-tool input[type=number]{background:#111;color:#eee;border:1px solid #444;border-radius:6px;padding:5px 7px;font-size:14px;min-width:0}
+    #jar-subside .jsb-jres{max-height:30vh;overflow:auto;display:flex;flex-direction:column;gap:4px}
+    #jar-subside .jsb-jres button{text-align:left;white-space:normal}
+    #jar-subside .jsb-jres small{color:#99a}
+    #jar-subside .jsb-sw{display:flex;gap:5px;flex-wrap:wrap}
+    #jar-subside .jsb-sw button{width:26px;height:26px;padding:0;border-radius:50%;border:2px solid #555}
+    #jar-subside .jsb-sw button.jsb-on{border-color:#3e8ef7}`;
 
   function buildPanel() {
     if (P.el) { P.el.style.display = ''; return; }
@@ -223,7 +259,7 @@ video.jar-big.jar-big-top{bottom:auto!important;height:min(calc(100vw / var(--ja
     P.showBtn = btn('Overlay on', 'Show / hide subtitles over the video', () => setShow(!P.show), 'jsb-on');
     P.info = h('div', { class: 'jsb-info' }, 'Looking for the video…');
     P.list = h('div', { class: 'jsb-list' }, h('div', { class: 'jsb-empty' },
-      'Open the Japanese subtitle file (.srt, .vtt or .ass) for this video, or drag it here.', h('br'), h('br'),
+      'Press “🔎 Jimaku” to find Japanese subtitles for this video, or open a subtitle file (.srt, .vtt or .ass) — you can also drag it here.', h('br'), h('br'),
       'Subtitles appear over the video, also in fullscreen. Hover or tap a word for its meaning and to make a card. ',
       'If they are early or late, use −/+ to shift them.'));
     P.el = h('div', { id: 'jar-subside', 'data-jar-own': '' },
@@ -240,7 +276,11 @@ video.jar-big.jar-big-top{bottom:auto!important;height:min(calc(100vw / var(--ja
         h('div', { class: 'jsb-row' },
           btn('−', 'Subtitles earlier', () => setOffset(P.offset - 0.25)), P.offEl, btn('+', 'Subtitles later', () => setOffset(P.offset + 0.25)),
           btn('Find video', 'Search the page for the video again', () => send({ type: 'subsStart' })),
-          P.bigBtn = btn('Big video', 'Make the video fill the screen, with your subtitles over it', () => setBig(!P.big))),
+          P.bigBtn = btn('Big video', 'Make the video fill the screen, with your subtitles over it', () => setBig(!P.big)),
+          P.jBtn = btn('🔎 Jimaku', 'Find Japanese subtitles for this video on jimaku.cc', () => toggleTool('j')),
+          P.aaBtn = btn('Aa', 'Subtitle size, position, colour and font', () => toggleTool('aa'))),
+        P.jEl = h('div', { class: 'jsb-tool', hidden: '' }),
+        P.aaEl = h('div', { class: 'jsb-tool', hidden: '' }),
         P.info, P.list));
     // drag & drop a subtitle file
     P.el.addEventListener('dragover', e => { e.preventDefault(); P.el.classList.add('jsb-drop'); });
@@ -275,6 +315,106 @@ video.jar-big.jar-big-top{bottom:auto!important;height:min(calc(100vw / var(--ja
       return `${document.title}${i >= 0 && P.cues[i] ? ' ' + fmt(P.cues[i].start) : ''} — ${location.href}`;
     };
     window.__jarAfterStatus = updateCoverage;
+  }
+
+  // ---------- tools: Jimaku search and subtitle look ----------
+  function toggleTool(which) {
+    const el = which === 'j' ? P.jEl : P.aaEl, other = which === 'j' ? P.aaEl : P.jEl;
+    other.hidden = true;
+    el.hidden = !el.hidden;
+    P.jBtn.classList.toggle('jsb-on', !P.jEl.hidden);
+    P.aaBtn.classList.toggle('jsb-on', !P.aaEl.hidden);
+    if (!el.hidden) (which === 'j' ? buildJimaku() : buildLook());
+    if (P.fit) P.fit();
+  }
+
+  async function buildLook() {
+    const { subStyle } = await browser.storage.local.get('subStyle');
+    const st = { ...STYLE0, ...(subStyle || {}) };
+    const save = patch => { Object.assign(st, patch); browser.storage.local.set({ subStyle: { ...st } }); };
+    const range = (label, key, min, max, step, unit) => {
+      const out = h('small', null, st[key] + unit);
+      return h('label', null, h('span', null, label),
+        h('input', { type: 'range', min, max, step, value: String(st[key]), oninput: e => { out.textContent = e.target.value + unit; save({ [key]: +e.target.value }); } }), out);
+    };
+    const colours = ['#ffffff', '#fff27a', '#9be7ff', '#b6ffb0', '#ffc4e1'];
+    const sw = h('div', { class: 'jsb-sw' }, ...colours.map(c => h('button', { title: c, class: c === st.color ? 'jsb-on' : null, style: { background: c }, onclick: e => { for (const b of sw.children) b.classList.remove('jsb-on'); e.currentTarget.classList.add('jsb-on'); save({ color: c }); } })));
+    const check = (label, key) => h('label', null, h('input', { type: 'checkbox', checked: !!st[key], onchange: e => save({ [key]: e.target.checked }) }), label);
+    P.aaEl.replaceChildren(
+      range('Size', 'size', 50, 200, 5, '%'),
+      range('Height', 'pos', 0, 60, 1, '%'),
+      range('Background', 'bg', 0, 100, 5, '%'),
+      h('label', null, h('span', null, 'Colour'), sw),
+      h('div', { class: 'jsb-row' }, check(' Outline', 'outline'), check(' Serif font', 'serif'), check(' At the top', 'top')),
+      h('div', { class: 'jsb-row' }, btn2('Reset', () => { browser.storage.local.set({ subStyle: { ...STYLE0 } }); buildLook(); })));
+  }
+  const btn2 = (label, fn) => h('button', { onclick: fn }, label);
+
+  /** What the page's own title says this video is ("Frieren Episode 3 - Crunchyroll"). */
+  function pageEpisode() {
+    const raw = (P.videoTitle || document.title || '').replace(/\s*[|｜–—-]\s*(Crunchyroll|Netflix|HIDIVE|YouTube|Prime Video|Disney\+|Animelon|Hulu|U-NEXT|ABEMA|dアニメストア|Amazon\.[a-z.]+)\b.*$/i, '');
+    return JA.subs.guessEpisode(raw);
+  }
+
+  function buildJimaku(auto) {
+    const g = pageEpisode();
+    const q = h('input', { type: 'text', placeholder: 'Anime title', value: g.title || '', style: { flex: '1' } });
+    const ep = h('input', { type: 'number', min: '0', placeholder: 'Ep', value: g.ep === null ? '' : String(g.ep), style: { width: '58px' } });
+    const res = h('div', { class: 'jsb-jres' });
+    const msg = t => res.replaceChildren(h('small', null, t));
+    const epNum = () => (ep.value === '' ? null : parseInt(ep.value, 10));
+    const loadEntry = async e => {
+      msg(`Loading files for ${e.name}…`);
+      try {
+        const files = await send({ type: 'jimaku', op: 'files', id: e.id, episode: epNum() });
+        const f = JA.subs.bestFile(files, epNum());
+        if (!f) {
+          if (!files.length) return msg('No files for that episode on Jimaku.');
+          // nothing matched the episode: let the user pick
+          return res.replaceChildren(...files.slice(0, 40).map(x => h('button', { onclick: () => loadFile2(x) }, x.name)));
+        }
+        await loadFile2(f);
+      } catch (err) { msg(String(err.message || err)); }
+    };
+    const loadFile2 = async f => {
+      msg(`Downloading ${f.name}…`);
+      try {
+        const r = await send({ type: 'jimaku', op: 'download', url: f.url, episode: epNum() });
+        const name = r.name || f.name;
+        if (!useText(r.text, name)) return msg(`No subtitle lines in ${name}.`);
+        saveSubs({ name, text: r.text.slice(0, 1500000), offset: P.offset });
+        msg(`Loaded ${name} from Jimaku.`);
+        if (!auto) toggleTool('j');
+      } catch (err) { msg(String(err.message || err)); }
+    };
+    const search = async () => {
+      const query = q.value.trim();
+      if (!query) return msg('Type the anime title.');
+      msg('Searching Jimaku…');
+      try {
+        const list = await send({ type: 'jimaku', op: 'search', query });
+        if (!list.length) return msg('Nothing found — try the Japanese or English title.');
+        if (auto && epNum() !== null) return loadEntry(list[0]);
+        res.replaceChildren(...list.map(e => h('button', { onclick: () => loadEntry(e) }, e.name, ' ',
+          h('small', null, [e.english_name, e.japanese_name].filter(x => x && x !== e.name).join(' · ')))));
+      } catch (err) { msg(String(err.message || err)); }
+    };
+    q.addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+    P.jEl.replaceChildren(h('div', { class: 'jsb-row' }, q, ep, btn2('Search', search)), res);
+    if (g.title) search();
+  }
+
+  /** Opening the panel with no subtitles: fetch them from Jimaku by the page title. */
+  async function autoJimaku() {
+    try {
+      const { settings } = await browser.storage.local.get('settings');
+      if (!settings || !settings.jimakuKey || settings.jimakuAuto === false) return;
+      const g = pageEpisode();
+      if (!g.title || g.ep === null || P.cues.length) return;
+      P.jEl.hidden = false; P.jBtn.classList.add('jsb-on');
+      buildJimaku(true);
+      if (P.fit) P.fit();
+    } catch { /* no Jimaku */ }
   }
 
   function closePanel() {
@@ -398,6 +538,7 @@ video.jar-big.jar-big-top{bottom:auto!important;height:min(calc(100vw / var(--ja
       const { pageSubs } = await browser.storage.local.get('pageSubs');
       const saved = pageSubs && pageSubs[pageKey()];
       if (saved && saved.text) { P.offset = saved.offset || 0; setOffset(P.offset); useText(saved.text, saved.name || 'subtitles'); }
+      else autoJimaku();
     } else { sendCues(); updateCoverage(); }
   }
 
