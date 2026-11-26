@@ -66,38 +66,153 @@
   const AI_SYSTEM = `You help a learner reading Japanese. A tool cut a piece of text out of a sentence as one word and guessed its dictionary entry.
 Decide whether the highlighted text, exactly as cut, is a real word here (an inflected form counts).
 It is NOT valid when it is only part of a longer word or name (e.g. 和 inside the name 和真, 一歳 inside 二一歳) or when it joins pieces of two different words (e.g. よカ in よカズマ).
-Reply with JSON only, no other text:
-{"valid": true or false, "word": "dictionary form", "reading": "hiragana", "meaning": "short English meaning as used in this sentence, max 12 words", "note": "optional nuance or grammar note, max 15 words, or empty", "part_of": "if not valid: the real word or name it belongs to, else empty",
- "actual_text": "if not valid: that real word exactly as written in the sentence (a substring of the sentence that contains or overlaps the highlighted text), else empty",
- "actual_word": "if not valid: its dictionary form", "actual_reading": "if not valid: its reading in hiragana", "actual_meaning": "if not valid: its English meaning here (for a name: 'name (Kazuma)'), max 12 words"}`;
+Answer with the word_check tool.`;
   const aiCache = new Map();
-  async function aiExplain({ word, reading, surface, sentence, gloss }) {
+  /**
+   * One call to Claude that must answer through a tool, so the reply is always well-formed JSON
+   * (asking for "JSON only" in text sometimes came back cut off or wrapped in prose).
+   * Retries once on overload / rate limits / network trouble.
+   */
+  async function claudeTool({ system, content, tool, maxTokens = 1024, model }) {
     const s = S.settings;
-    if (!s.aiKey) throw new Error('Add an Anthropic API key in Settings to get AI meanings.');
+    if (!s.aiKey) throw new Error('Add an Anthropic API key in Settings to use the AI features.');
+    const body = JSON.stringify({
+      model: model || s.aiModel || 'claude-haiku-5-5', max_tokens: maxTokens, system,
+      tools: [tool], tool_choice: { type: 'tool', name: tool.name },
+      messages: [{ role: 'user', content }],
+    });
+    let lastErr;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let res;
+      try {
+        res = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-api-key': s.aiKey.trim(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+          body,
+        });
+      } catch (e) { lastErr = new Error('Could not reach the AI (network).'); await new Promise(r => setTimeout(r, 800 * (attempt + 1))); continue; }
+      if (res.ok) {
+        const j = await res.json();
+        const use = (j.content || []).find(c => c.type === 'tool_use');
+        if (use && use.input) return use.input;
+        lastErr = new Error('The AI gave no answer — try again.');
+        continue;
+      }
+      let msg = ''; try { msg = (await res.json()).error.message; } catch { /* not json */ }
+      if (res.status === 401) throw new Error('The Anthropic API key was not accepted — check it in Settings.');
+      if (res.status === 404 || res.status === 400) throw new Error(`AI request failed (${res.status}) ${msg}`.trim());
+      lastErr = new Error(`AI request failed (${res.status}) ${msg}`.trim());
+      await new Promise(r => setTimeout(r, 1200 * (attempt + 1))); // 429 / 5xx / overloaded: wait and retry
+    }
+    throw lastErr;
+  }
+
+  const AI_TOOL = {
+    name: 'word_check',
+    description: 'Report whether the highlighted text is a real word in the sentence, and what it means there.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        valid: { type: 'boolean', description: 'true if the highlighted text, exactly as cut, is a real word here (inflected forms count)' },
+        word: { type: 'string', description: 'dictionary form' },
+        reading: { type: 'string', description: 'reading in hiragana' },
+        meaning: { type: 'string', description: 'short English meaning as used in this sentence, max 12 words' },
+        note: { type: 'string', description: 'optional nuance or grammar note, max 15 words' },
+        part_of: { type: 'string', description: 'if not valid: the real word or name it belongs to' },
+        actual_text: { type: 'string', description: 'if not valid: that real word exactly as written in the sentence (a substring that contains or overlaps the highlighted text)' },
+        actual_word: { type: 'string', description: 'if not valid: its dictionary form' },
+        actual_reading: { type: 'string', description: 'if not valid: its reading in hiragana' },
+        actual_meaning: { type: 'string', description: "if not valid: its meaning here (for a name: 'name (Kazuma)')" },
+      },
+      required: ['valid', 'word', 'meaning'],
+    },
+  };
+
+  async function aiExplain({ word, reading, surface, sentence, gloss }) {
     const ck = sentence + '\u0000' + surface;
     if (aiCache.has(ck)) return aiCache.get(ck);
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': s.aiKey.trim(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-      body: JSON.stringify({
-        model: s.aiModel || 'claude-haiku-5-5', max_tokens: 400, system: AI_SYSTEM,
-        messages: [{ role: 'user', content: `Sentence: ${sentence}\nHighlighted text: ${surface}\nDictionary guess: ${word}${reading ? `（${reading}）` : ''} — ${String(gloss || '').slice(0, 200)}` }],
-      }),
+    const r = await claudeTool({
+      system: AI_SYSTEM, tool: AI_TOOL, maxTokens: 600,
+      content: `Sentence: ${sentence}\nHighlighted text: ${surface}\nDictionary guess: ${word}${reading ? `（${reading}）` : ''} — ${String(gloss || '').slice(0, 200)}`,
     });
-    if (!res.ok) {
-      let msg = ''; try { msg = (await res.json()).error.message; } catch { /* not json */ }
-      throw new Error(res.status === 401 ? 'The Anthropic API key was not accepted — check it in Settings.' : `AI request failed (${res.status}) ${msg}`.trim());
-    }
-    const j = await res.json();
-    const text = (j.content || []).map(c => c.text || '').join('');
-    let r;
-    try { r = JSON.parse(text.match(/\{[\s\S]*\}/)[0]); } catch { throw new Error('The AI answer could not be read.'); }
     const out = { valid: r.valid !== false, word: r.word || word, reading: r.reading || '', meaning: r.meaning || '', note: r.note || '', partOf: r.part_of || '' };
     const at = String(r.actual_text || '').trim();
     if (!out.valid && at && at !== surface && sentence.includes(at)) out.actual = aiActualWord(at, r);
     aiCache.set(ck, out);
     if (aiCache.size > 1000) aiCache.delete(aiCache.keys().next().value);
     return out;
+  }
+
+  // ---------- manga OCR: Claude reads the page image ----------
+  const OCR_TOOL = {
+    name: 'page_text',
+    description: 'All Japanese text on a manga page, one entry per speech bubble / caption / text block, in reading order.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        blocks: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              text: { type: 'string', description: 'the text exactly as written (kanji, kana, punctuation); the lines of one bubble joined without spaces' },
+              box: { type: 'array', items: { type: 'integer' }, minItems: 4, maxItems: 4, description: '[left, top, right, bottom] of the block on the page, each 0-1000 (x from the left edge, y from the top edge)' },
+              vertical: { type: 'boolean', description: 'true if the text is written top-to-bottom' },
+            },
+            required: ['text', 'box'],
+          },
+        },
+      },
+      required: ['blocks'],
+    },
+  };
+  const OCR_SYSTEM = `You transcribe Japanese manga pages for a learner. Read every speech bubble, thought bubble, caption and narration box, and any sign or note that is meaningful text.
+Copy the text exactly as printed, including kanji and small kana; keep furigana out (use the main text). Ignore sound effects drawn as artwork unless they are plain lettering in a bubble.
+List the blocks in reading order (right to left, top to bottom). Give each block's position as a box in 0-1000 page coordinates. Answer with the page_text tool.`;
+  async function ocrPage({ image }) {
+    const r = await claudeTool({
+      system: OCR_SYSTEM, tool: OCR_TOOL, maxTokens: 3000, model: S.settings.ocrModel || undefined,
+      content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image } }, { type: 'text', text: 'Transcribe this page.' }],
+    });
+    return (r.blocks || []).filter(b => b && b.text && Array.isArray(b.box) && b.box.length === 4)
+      .map(b => ({ text: String(b.text).trim(), box: b.box.map(v => Math.max(0, Math.min(1000, +v || 0))), vertical: !!b.vertical }));
+  }
+
+  // ---------- Jimaku (Japanese subtitles for anime) ----------
+  async function jimaku({ op, query, id, episode, url }) {
+    const key = (S.settings.jimakuKey || '').trim();
+    if (!key) throw new Error('Add your Jimaku API key in Settings (free: jimaku.cc → Account → API key).');
+    const get = async u => {
+      let res;
+      try { res = await fetch(u, { headers: { Authorization: key } }); }
+      catch { throw new Error("Couldn't reach jimaku.cc (offline, or the site blocked the request)."); }
+      if (res.status === 401) throw new Error('Jimaku did not accept the API key — check it in Settings.');
+      if (res.status === 429) throw new Error('Jimaku says too many requests — wait a minute.');
+      if (!res.ok) throw new Error(`Jimaku error ${res.status}`);
+      return res;
+    };
+    const API = 'https://jimaku.cc/api';
+    if (op === 'search') {
+      const r = await (await get(`${API}/entries/search?anime=true&query=${encodeURIComponent(query)}`)).json();
+      return r.slice(0, 30).map(e => ({ id: e.id, name: e.name, english_name: e.english_name || '', japanese_name: e.japanese_name || '', anilist_id: e.anilist_id || null }));
+    }
+    if (op === 'files') {
+      const q = episode !== null && episode !== undefined && !Number.isNaN(episode) ? `?episode=${episode}` : '';
+      const r = await (await get(`${API}/entries/${id}/files${q}`)).json();
+      return r.map(f => ({ url: f.url, name: f.name, size: f.size || 0 }));
+    }
+    if (op === 'download') {
+      if (!/^https:\/\/jimaku\.cc\//.test(url)) throw new Error('Not a Jimaku file.');
+      const buf = new Uint8Array(await (await get(url)).arrayBuffer());
+      if (buf[0] === 0x50 && buf[1] === 0x4b) {
+        let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+        return { zip: btoa(bin) };
+      }
+      let text = new TextDecoder('utf-8').decode(buf);
+      if (text.includes('\ufffd')) { try { text = new TextDecoder('shift_jis').decode(buf); } catch { /* keep utf-8 */ } }
+      return { text };
+    }
+    throw new Error('unknown Jimaku request');
   }
 
   /** The word the AI says is really written there, as the page needs it (status from Anki, dictionary meaning if any). */
@@ -517,6 +632,8 @@ Reply with JSON only, no other text:
     downloadJitenFrequency: () => downloadJitenFrequency(),
     tokenize: ({ texts }) => E.tokenizeTexts(texts),
     aiExplain: m => aiExplain(m),
+    jimaku: m => jimaku(m),
+    ocrPage: m => ocrPage(m),
     furiganaFit: ({ pairs }) => pairs.map(([run, rd]) => furiganaFit(run, rd)),
     // ---- subtitles on other websites: find the frame with the video, open the side panel in the page
     async subsStart(msg, sender) {

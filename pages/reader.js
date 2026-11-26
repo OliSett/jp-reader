@@ -28,11 +28,11 @@ function showLibrary() {
   document.body.className = 'lib';
   current = null;
   // iPhone's file picker greys out .epub when filtered, so the phone app accepts any file
-  const input = h('input', { type: 'file', accept: JA.platform === 'web' ? null : '.epub', multiple: true, style: { display: 'none' }, onchange: e => addFiles([...e.target.files]) });
-  const drop = h('div', { class: 'drop' }, 'Drop .epub files here, or ', h('a', { href: '#', onclick: e => { e.preventDefault(); input.click(); } }, 'choose files'), '. Books stay on this computer.', input);
+  const input = h('input', { type: 'file', accept: JA.platform === 'web' ? null : '.epub,.cbz,.zip', multiple: true, style: { display: 'none' }, onchange: e => addFiles([...e.target.files]) });
+  const drop = h('div', { class: 'drop' }, 'Drop .epub books or .cbz / .zip manga here, or ', h('a', { href: '#', onclick: e => { e.preventDefault(); input.click(); } }, 'choose files'), '. Books stay on this computer.', input);
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); addFiles([...e.dataTransfer.files].filter(f => /\.epub$/i.test(f.name))); });
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); addFiles([...e.dataTransfer.files].filter(f => /\.(epub|cbz|zip)$/i.test(f.name))); });
   // books you've started first (most recently read on top), then the rest by how much you already know
   const started = b => !!b.opened || (b.pos && (b.pos.ch > 0 || b.pos.frac > 0.02));
   const byCoverage = (a, b) => (b.stats ? b.stats.coverage : -1) - (a.stats ? a.stats.coverage : -1);
@@ -43,9 +43,60 @@ function showLibrary() {
     ? h('div', null, section('Continue reading', reading), section(reading.length ? 'Not started — most known first' : 'Your books — most known first', notStarted))
     : h('p', { class: 'hint' }, 'No books yet.');
   app.replaceChildren(h('div', { class: 'wrap' },
-    h('h1', null, 'Books'),
-    h('p', { class: 'sub' }, 'Read EPUBs with your Anki words highlighted, and see how much of each book you already know before you start.'),
+    h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' } }, h('h1', { style: { flex: 1 } }, 'Books'),
+      h('button', { class: 'btn g', title: 'Your own library server (Komga, Kavita, Calibre-Web…)', onclick: showLibraries }, '📚 Library links')),
+    h('p', { class: 'sub' }, 'Read EPUBs and manga with your Anki words highlighted, and see how much of each book you already know before you start. Manga pages are read with OCR when you open a chapter.'),
     drop, h('div', { id: 'msg', class: 'status' }), list));
+}
+
+// ---------------- library links (OPDS) ----------------
+const libsKey = 'libraries';
+async function getLibs() { return (await JA.dict.idbGet(libsKey)) || []; }
+async function showLibraries() {
+  if (window.__jar) window.__jar.clearPage();
+  const libs = await getLibs();
+  const msg = h('div', { class: 'status' });
+  const f = { name: h('input', { type: 'text', placeholder: 'Name, e.g. My manga' }), url: h('input', { type: 'text', placeholder: 'OPDS address, e.g. https://komga.example.com/opds/v1.2/catalog' }), user: h('input', { type: 'text', placeholder: 'User name (if needed)', autocomplete: 'off' }), pass: h('input', { type: 'password', placeholder: 'Password (if needed)', autocomplete: 'off' }) };
+  const add = async () => {
+    const lib = { id: Date.now().toString(36), name: f.name.value.trim() || 'Library', url: f.url.value.trim(), user: f.user.value.trim(), pass: f.pass.value };
+    if (!/^https?:\/\//.test(lib.url)) { say(msg, 'Enter the full address, starting with https://', 'bad'); return; }
+    say(msg, 'Checking…');
+    try { await JA.opds.feed(lib); } catch (e) { say(msg, e.message, 'bad'); return; }
+    await JA.dict.idbSet(libsKey, [...libs, lib]);
+    showLibraries();
+  };
+  app.replaceChildren(h('div', { class: 'wrap' },
+    h('button', { class: 'btn g', onclick: () => showLibrary() }, '← Books'),
+    h('h1', null, 'Library links'),
+    h('p', { class: 'sub' }, 'Add the OPDS link of a library you run — Komga, Kavita, Calibre-Web and most comic/e-book servers have one. Then browse it here and tap a book or manga volume to add it. (The server has to allow this app: in Komga/Kavita that is the CORS setting with this site\'s address.)'),
+    libs.length ? h('div', { class: 'card' }, libs.map(l => h('div', { class: 'row', style: { justifyContent: 'space-between' } },
+      h('a', { href: '#', onclick: e => { e.preventDefault(); browseLib(l); } }, '📚 ' + l.name), h('span', { class: 'hint' }, l.url),
+      h('button', { class: 'btn g', onclick: async () => { await JA.dict.idbSet(libsKey, libs.filter(x => x.id !== l.id)); showLibraries(); } }, 'Remove')))) : null,
+    h('div', { class: 'card', style: { marginTop: '14px' } }, h('h2', null, 'Add a link'),
+      h('div', { style: { display: 'grid', gap: '8px' } }, f.name, f.url, f.user, f.pass, h('div', null, h('button', { class: 'btn', onclick: add }, 'Add'))), msg)));
+}
+async function browseLib(lib, url, trail = []) {
+  const msg = h('div', { class: 'status' }, 'Loading…');
+  const back = h('button', { class: 'btn g', onclick: () => (trail.length ? browseLib(lib, trail[trail.length - 1].url, trail.slice(0, -1)) : showLibraries()) }, '← Back');
+  app.replaceChildren(h('div', { class: 'wrap' }, back, h('h1', null, lib.name), msg));
+  let page;
+  try { page = await JA.opds.feed(lib, url); } catch (e) { say(msg, e.message, 'bad'); return; }
+  const here = url || lib.url;
+  const rows = page.entries.map(e => h('div', { class: 'book', style: { padding: '12px' } },
+    e.cover ? h('img', { src: e.cover, alt: '', style: { width: '64px', height: '92px' }, onerror: ev => ev.target.remove() }) : h('div', { class: 'nocover', style: { width: '64px', height: '92px' } }, e.nav ? '📁' : '本'),
+    h('div', { style: { flex: 1, minWidth: 0 } }, h('h3', null, e.title), h('div', { class: 'au' }, e.author || e.summary || ''),
+      e.nav ? h('button', { class: 'btn g', onclick: () => browseLib(lib, e.nav, [...trail, { url: here }]) }, 'Open') : null,
+      ...e.files.map(fl => h('button', { class: 'btn', style: { marginRight: '6px' }, onclick: async ev => {
+        ev.target.disabled = true; ev.target.textContent = 'Downloading…';
+        try {
+          const d = await JA.opds.download(lib, fl, e.title);
+          await addBook(d.buf, d.name, { quiet: true });
+          ev.target.textContent = 'Added ✓';
+        } catch (err) { ev.target.textContent = err.message; }
+      } }, 'Add ' + (/epub/.test(fl.type) ? 'EPUB' : 'manga'))))));
+  msg.textContent = page.entries.length ? '' : 'Nothing here.';
+  app.querySelector('.wrap').append(h('div', { class: 'books' }, rows),
+    page.next ? h('div', { class: 'row' }, h('button', { class: 'btn g', onclick: () => browseLib(lib, page.next, [...trail, { url: here }]) }, 'More ›')) : null);
 }
 
 function bookCard(b) {
@@ -133,6 +184,7 @@ async function addBook(buf, name, extra = {}) {
     const f = { name };
     say(msg, `Opening ${f.name}…`);
     try {
+      if (await JA.manga.isComic(buf, name)) { await addManga(buf, name, extra, msg); return; }
       const book = await JA.epub.open(buf);
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       const meta = {
@@ -143,10 +195,37 @@ async function addBook(buf, name, extra = {}) {
       books.push(meta);
       await save();
       say(msg, `Added “${meta.title}”.`, 'ok');
-      showLibrary();
+      if (!extra.quiet) showLibrary();
       analyze(id, book);
     } catch (e) { say(msg, `${f.name}: ${e.message}`, 'bad'); }
   }
+}
+
+async function addManga(buf, name, extra, msg) {
+  const m = await JA.manga.open(buf);
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const first = m.chapters[0].pages[0];
+  const meta = {
+    id, manga: true, title: name.replace(/\.(cbz|zip)$/i, ''), author: `${m.chapters.reduce((n, c) => n + c.pages.length, 0)} pages`, added: Date.now(),
+    chapters: m.chapters.map(c => ({ title: c.title, pages: c.pages.length })), cover: await thumb(new Blob([m.data.get(first)], { type: m.mime(first) })), pos: { ch: 0, frac: 0 }, ...extra,
+  };
+  await JA.dict.idbSet('bookdata:' + id, buf);
+  books.push(meta);
+  await save();
+  say(msg, `Added “${meta.title}” (${meta.chapters.length} chapter${meta.chapters.length === 1 ? '' : 's'}).`, 'ok');
+  if (!extra.quiet) showLibrary();
+}
+async function thumb(blob) {
+  try {
+    const url = URL.createObjectURL(blob);
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const c = document.createElement('canvas');
+    const scale = 276 / img.height;
+    c.width = Math.round(img.width * scale); c.height = 276;
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    return c.toDataURL('image/jpeg', 0.85);
+  } catch { return null; }
 }
 
 async function coverThumb(book) {
@@ -166,6 +245,13 @@ async function coverThumb(book) {
 async function loadBook(id) {
   const buf = await JA.dict.idbGet('bookdata:' + id);
   if (!buf) throw new Error('Book file missing. Remove it and add it again.');
+  const meta = metaOf(id);
+  if (meta && meta.manga) {
+    const m = await JA.manga.open(buf);
+    // the shape the reading view expects: a spine of chapters
+    m.spine = m.chapters.map(c => ({ title: c.title, href: c.title }));
+    return m;
+  }
   return JA.epub.open(buf);
 }
 
@@ -177,8 +263,16 @@ async function analyze(id, book) {
   const el = document.getElementById('an-' + id);
   if (el) el.textContent = 'Checking coverage… (a long novel takes a few seconds)';
   try {
-    book = book || await loadBook(id);
-    const chapters = book.spine.map(s => ({ title: s.title, text: JA.epub.chapterText(book, s.href) }));
+    let chapters;
+    if (b.manga) {
+      // manga: only the chapters read so far (OCR'd) have text
+      const ocr = (await JA.dict.idbGet('ocr:' + id)) || {};
+      chapters = b.chapters.map((c, i) => ({ title: c.title, text: Object.entries(ocr).filter(([k]) => k.startsWith(i + ':')).sort((x, y) => x[0].localeCompare(y[0], undefined, { numeric: true })).map(([, bl]) => bl.map(x => x.text).join('\n')).join('\n') }));
+      if (!chapters.some(c => c.text)) { b.analyzing = false; if (el) el.textContent = 'Open a chapter first — its pages are read with OCR, then coverage can be checked.'; return; }
+    } else {
+      book = book || await loadBook(id);
+      chapters = book.spine.map(s => ({ title: s.title, text: JA.epub.chapterText(book, s.href) }));
+    }
     b.stats = await bg('analyzeBook', { chapters, source: b.title });
     b.statsAt = Date.now();
   } catch (e) {
@@ -203,6 +297,7 @@ async function openBook(id, ch) {
 }
 
 function renderReader(ch, frac = 0) {
+  if (current.meta.manga) { renderManga(ch, frac); return; }
   const { meta, book } = current;
   ch = Math.max(0, Math.min(book.spine.length - 1, ch));
   current.ch = ch;
@@ -274,7 +369,107 @@ function setFont(d) {
   save();
 }
 
+// ---------------- manga: page images with OCR text on top ----------------
+let ocrRun = 0;
+function renderManga(ch, frac = 0) {
+  const { meta, book } = current;
+  ch = Math.max(0, Math.min(book.chapters.length - 1, ch));
+  current.ch = ch;
+  document.body.className = 'reading manga';
+  if (window.__jar) window.__jar.clearPage();
+  const go = n => { location.hash = `book=${meta.id}&ch=${n}`; };
+  const chap = book.chapters[ch];
+  const showText = meta.ocrText !== false;
+  const status = h('span', { class: 'hint', id: 'ocrStatus' });
+  const bar = h('div', { class: 'bar' },
+    h('button', { class: 'btn g', onclick: () => { location.hash = ''; } }, '← Books'),
+    h('span', { class: 't', title: meta.title }, meta.title),
+    book.chapters.length > 1 ? h('select', { onchange: e => go(+e.target.value) }, book.chapters.map((c, i) => h('option', { value: String(i), selected: i === ch }, c.title))) : null,
+    h('button', { class: 'btn g', disabled: ch === 0, onclick: () => go(ch - 1) }, '‹'),
+    h('button', { class: 'btn g', disabled: ch >= book.chapters.length - 1, onclick: () => go(ch + 1) }, '›'),
+    h('span', { class: 'sp' }), status,
+    h('button', { class: 'btn' + (showText ? '' : ' g'), title: 'Show the OCR text over the bubbles', onclick: () => { meta.ocrText = !showText; save(); document.getElementById('page').classList.toggle('notext', showText); renderManga(ch, currentFrac()); } }, showText ? 'Text: on' : 'Text: off'),
+    h('button', { class: 'btn g', title: 'Read this chapter again with OCR', onclick: () => runOcr(ch, true) }, 'Re-scan'));
+  const pages = h('div', { id: 'mpages' }, chap.pages.map((name, i) => {
+    let url = blobCache.get(name);
+    if (!url) { url = URL.createObjectURL(new Blob([book.data.get(name)], { type: book.mime(name) })); blobCache.set(name, url); }
+    return h('div', { class: 'mpage', dataset: { key: `${ch}:${i}`, name } }, h('img', { src: url, alt: `Page ${i + 1}`, loading: i < 3 ? 'eager' : 'lazy' }), h('div', { class: 'mtext' }));
+  }));
+  const endnav = h('div', { class: 'endnav' },
+    ch > 0 ? h('button', { class: 'btn g', onclick: () => go(ch - 1) }, '‹ Previous') : null,
+    ch < book.chapters.length - 1 ? h('button', { class: 'btn', onclick: () => go(ch + 1) }, 'Next chapter ›') : h('span', { class: 'hint' }, 'The end.'));
+  const page = h('div', { id: 'page', class: showText ? 'mangaview' : 'mangaview notext' }, pages, endnav);
+  app.replaceChildren(bar, page);
+  let t = null;
+  page.addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(() => { meta.pos = { ch, frac: currentFrac() }; save(); }, 400); });
+  requestAnimationFrame(() => { setFrac(frac); meta.pos = { ch, frac }; save(); });
+  runOcr(ch, false);
+}
+
+/** OCR every page of the open chapter (cached per book), two pages at a time, and lay the text over the bubbles. */
+async function runOcr(ch, force) {
+  const run = ++ocrRun;
+  const { meta, book } = current;
+  const status = () => document.getElementById('ocrStatus');
+  const say2 = t => { const s = status(); if (s) s.textContent = t; };
+  const cache = (await JA.dict.idbGet('ocr:' + meta.id)) || {};
+  const els = [...document.querySelectorAll('.mpage')];
+  for (const el of els) if (!force && cache[el.dataset.key]) placeBlocks(el, cache[el.dataset.key]);
+  const todo = els.filter(el => force || !cache[el.dataset.key]);
+  if (!todo.length) { say2(''); highlight(); return; }
+  let st; try { st = await bg('getState'); } catch { st = { settings: {} }; }
+  if (!st.settings.aiKey) { say2('Add an Anthropic API key in Settings to read the text (OCR).'); return; }
+  let done = 0, failed = 0;
+  say2(`Reading pages… 0/${todo.length}`);
+  const next = async () => {
+    while (todo.length && run === ocrRun) {
+      const el = todo.shift();
+      try {
+        const img = await JA.manga.pageForOcr(new Blob([book.data.get(el.dataset.name)], { type: book.mime(el.dataset.name) }));
+        const blocks = await bg('ocrPage', { image: img.data });
+        cache[el.dataset.key] = blocks;
+        if (run === ocrRun) placeBlocks(el, blocks);
+      } catch (e) { failed++; el.dataset.err = e.message; }
+      done++;
+      if (run === ocrRun) say2(`Reading pages… ${done}/${done + todo.length}${failed ? ` (${failed} failed)` : ''}`);
+    }
+  };
+  await Promise.all([next(), next()]);
+  await JA.dict.idbSet('ocr:' + meta.id, cache);
+  if (run !== ocrRun) return;
+  say2(failed ? `${failed} page${failed === 1 ? '' : 's'} could not be read: ${[...document.querySelectorAll('.mpage[data-err]')].map(x => x.dataset.err)[0]}` : '');
+  highlight();
+  if (!meta.stats || force) analyze(meta.id);
+}
+function placeBlocks(el, blocks) {
+  const layer = el.querySelector('.mtext');
+  layer.replaceChildren(...blocks.map(b => {
+    const [x0, y0, x1, y1] = b.box;
+    const w = Math.max(2, x1 - x0) / 10, hh = Math.max(2, y1 - y0) / 10;
+    const n = [...b.text].length || 1;
+    const box = h('div', { class: 'mbox' + (b.vertical ? ' v' : ''), style: { left: x0 / 10 + '%', top: y0 / 10 + '%', width: w + '%', height: hh + '%' } }, h('p', null, b.text));
+    // text size that roughly fills the box (in % of the page width, applied once the image size is known)
+    box.dataset.fit = String(b.vertical ? Math.min(w / Math.ceil(n / Math.max(1, Math.floor(hh / (w / 1.2)))), w) : Math.min(hh, Math.sqrt((w * hh) / n) * 0.95));
+    return box;
+  }));
+  fitText(el);
+}
+function fitText(el) {
+  const W = el.clientWidth || el.querySelector('img').clientWidth;
+  for (const b of el.querySelectorAll('.mbox')) b.style.fontSize = Math.max(9, Math.min(28, (+b.dataset.fit / 100) * W * 0.92)) + 'px';
+}
+window.addEventListener('resize', () => document.querySelectorAll('.mpage').forEach(fitText));
+let hlTimer = 0;
+function highlight() {
+  clearTimeout(hlTimer);
+  hlTimer = setTimeout(() => { const p = document.getElementById('mpages'); if (p && window.__jar && current && current.meta.highlight !== false) { window.__jar.clearPage(); window.__jar.parsePage(p); } }, 200);
+}
+
 // cards made while reading name the book and chapter
-window.__jarSource = () => (current ? `${current.meta.title} — ${current.book.spine[current.ch].title}` : document.title);
+window.__jarSource = el => {
+  if (!current) return document.title;
+  const pg = el && el.closest ? el.closest('.mpage') : null;
+  return `${current.meta.title} — ${current.book.spine[current.ch].title}${pg ? ' p.' + (+pg.dataset.key.split(':')[1] + 1) : ''}`;
+};
 
 init();

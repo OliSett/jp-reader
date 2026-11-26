@@ -580,7 +580,7 @@
       if (!still) return;
       box.replaceChildren(h('span', { class: 'ai-l' }, 'AI'), ' ',
         h('b', null, r.word + (r.reading && r.reading !== r.word ? `（${r.reading}）` : '')), ': ' + r.meaning,
-        r.note ? h('div', { class: 'ai-n' }, r.note) : null);
+        ...(r.note ? [h('div', { class: 'ai-n' }, r.note)] : []));
       place();
       return;
     }
@@ -747,8 +747,29 @@
     return { tot, known, unknown, i1, target: i1 ? target : null };
   }
 
+  /** New words (not in Anki, not known) in an element, ready to become cards with that element's text as the sentence. */
+  function itemsIn(el) {
+    const out = [], seen = new Set();
+    const sentence = blockText(el).replace(/[ \t\u3000]+/g, ' ').trim().slice(0, 220);
+    for (const sp of el.querySelectorAll('.jar-w')) {
+      if (sp.dataset.t) { if (seen.has('t' + sp.dataset.t)) continue; seen.add('t' + sp.dataset.t); }
+      const k = sp.dataset.k, w = words.get(k);
+      if (!w || w.st !== 0 || seen.has(k)) continue;
+      seen.add(k);
+      out.push({ key: k, word: w.w, reading: w.r, meaning: w.g, kanji: w.k, sentence, surface: fullSurface(sp), source: sourceFor(sp), f: w.f });
+    }
+    return out;
+  }
+  async function addItems(items) {
+    const r = await send({ type: 'addCards', items });
+    await refreshStatuses();
+    return r;
+  }
+
   window.__jar = {
     lineStats,
+    itemsIn,
+    addItems,
     reloadSettings: () => loadSettings().then(() => { renderPanel(); window.dispatchEvent(new Event('jar-settings')); }),
     parsePage, clearPage, words, spans, refreshStatuses, processNodes, buildUI, hideTip, renderPanel, send, h, TOP,
     ui: () => ui, panelOffset: px => { if (ui) ui.$('.panel').style.right = (14 + px) + 'px'; },

@@ -1,5 +1,5 @@
 <!doctype html>
-<html><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta charset="utf-8">
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <script src="../web/frame-shim.js"></script><title>JP Reader — Books</title><link rel="stylesheet" href="ui.css">
 <style>
   body.reading{overflow:hidden}
@@ -39,6 +39,20 @@
   #page.vertical #text img{max-height:80vh;width:auto}
   #page.vertical #text p{margin:0 0 0 .6em}
   .endnav{display:flex;justify-content:center;gap:12px;margin:30px 0}
+  /* manga */
+  #page.mangaview{background:#111;color:#111}
+  #mpages{max-width:900px;margin:0 auto;padding:8px 0}
+  .mpage{position:relative;margin:0 auto 6px;line-height:0}
+  .mpage img{width:100%;height:auto;display:block}
+  .mtext{position:absolute;inset:0;line-height:1.25}
+  .mbox{position:absolute;display:flex;align-items:center;justify-content:center;overflow:visible}
+  .mbox p{margin:0;background:rgba(255,255,255,.93);color:#111;border-radius:6px;padding:2px 3px;font-family:"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif;font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+  .mbox.v p{writing-mode:vertical-rl;max-height:100%}
+  #page.notext .mbox p{background:transparent;color:transparent;box-shadow:none}
+  #page.notext .mbox p .jar-w{color:transparent!important;background:transparent!important;border-color:transparent!important}
+  #page.notext .mbox:active p,#page.notext .mbox:hover p{background:rgba(255,255,255,.93);color:#111;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+  #page.notext .mbox:hover p .jar-w{color:inherit!important}
+  .mpage[data-err]::after{content:"Couldn't read this page";position:absolute;top:8px;left:8px;background:#c33;color:#fff;font:12px/1.6 system-ui;padding:2px 8px;border-radius:6px}
   #page.vertical .endnav{writing-mode:horizontal-tb;margin:0 30px}
 </style><link rel="stylesheet" href="../web/frame.css"></head>
 <body>
@@ -47,6 +61,8 @@
 <script src="../lib/archive.js"></script>
 <script src="../lib/dictionary.js"></script>
 <script src="../lib/epub.js"></script>
+<script src="../lib/manga.js"></script>
+<script src="../lib/opds.js"></script>
 <script src="api.js"></script>
 <script src="../content/content.js"></script>
 <script src="reader.js"></script>

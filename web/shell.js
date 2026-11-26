@@ -60,6 +60,10 @@
     if (view.dataset.page !== want) { view.dataset.page = want; view.src = want; }
   }
   window.addEventListener('hashchange', route);
+  // a page asks for the whole screen (video full screen): hide the tab bar
+  window.addEventListener('message', e => {
+    if (e.source === view.contentWindow && e.data && e.data.type === 'jar-fs') document.body.classList.toggle('fs', !!e.data.on);
+  });
   // tapping the active tab again goes back to that tab's start (e.g. from a book to the library)
   document.querySelectorAll('nav a').forEach(a => a.addEventListener('click', e => {
     if (location.hash.slice(1) === a.dataset.tab) { e.preventDefault(); view.src = view.dataset.page; }
