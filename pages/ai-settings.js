@@ -20,7 +20,7 @@
       msg.textContent = 'Testing…';
       try {
         const r = await bg('aiExplain', { word: '和', reading: 'わ', surface: '和', sentence: '佐藤和真さん、ようこそ死後の世界へ。', gloss: 'harmony, peace' });
-        msg.textContent = r.valid ? 'The key works, but the test answer looked odd: ' + r.meaning : `The key works ✓ (test: 「和」 in 「佐藤和真」 → not a word here, part of ${r.partOf || 'a name'})`;
+        msg.textContent = r.valid ? 'The key works, but the test answer looked odd: ' + r.meaning : `The key works (test: 「和」 in 「佐藤和真」 means not a word here, part of ${r.partOf || 'a name'})`;
       } catch (e) { msg.textContent = e.message; }
     };
     const ocrModel = h('input', { type: 'text', value: s.ocrModel || '', placeholder: 'same as above', style: { width: '100%' } });
@@ -33,14 +33,16 @@
       h('label', { class: 'f' }, 'Anthropic API key'), key,
       h('label', { class: 'f', style: { marginTop: '8px' } }, 'Model'), model,
       h('label', { style: { display: 'block', marginTop: '8px' } }, on, ' AI meaning in the word popup'),
+      h('label', { class: 'f', style: { marginTop: '12px' } }, 'Model for reading manga pages (OCR)'), ocrModel,
       h('div', { style: { marginTop: '10px', display: 'flex', gap: '8px' } },
-        h('button', { onclick: save }, 'Save'), h('button', { onclick: test }, 'Test key')),
-      msg,
-      h('label', { class: 'f', style: { marginTop: '14px' } }, 'Model for reading manga pages (OCR)'), ocrModel,
-      h('h3', { style: { margin: '20px 0 6px' } }, '🎞 Subtitles from Jimaku'),
-      h('p', { class: 'hint' }, 'Japanese subtitles for anime are fetched from jimaku.cc when you open a video. Get a free API key: sign in at jimaku.cc → Account → API key.'),
+        h('button', { class: 'btn', onclick: save }, 'Save'), h('button', { class: 'btn g', onclick: test }, 'Test key')),
+      msg);
+    // the phone web app has no separate Subtitles card: keep the Jimaku key here
+    if (!document.getElementById('subs')) box.append(
+      h('h3', { style: { margin: '20px 0 6px' } }, 'Subtitles from Jimaku'),
+      h('p', { class: 'hint' }, 'Japanese subtitles for anime are fetched from jimaku.cc when you open a video. Get a free API key: sign in at jimaku.cc, then Account, then API key.'),
       jkey, h('label', { style: { display: 'block', marginTop: '8px' } }, jauto, ' Fetch subtitles automatically when a video opens'),
-      h('div', { style: { marginTop: '10px' } }, h('button', { onclick: jsave }, 'Save')), jmsg);
+      h('div', { style: { marginTop: '10px' } }, h('button', { class: 'btn', onclick: jsave }, 'Save')), jmsg);
   }
   render();
 })();

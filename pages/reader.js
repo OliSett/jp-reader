@@ -44,7 +44,7 @@ function showLibrary() {
     : h('p', { class: 'hint' }, 'No books yet.');
   app.replaceChildren(h('div', { class: 'wrap' },
     h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' } }, h('h1', { style: { flex: 1 } }, 'Books'),
-      h('button', { class: 'btn g', title: 'Your own library server (Komga, Kavita, Calibre-Web…)', onclick: showLibraries }, '📚 Library links')),
+      h('button', { class: 'btn g', title: 'Your own library server (Komga, Kavita, Calibre-Web…)', onclick: showLibraries }, 'Library links')),
     h('p', { class: 'sub' }, 'Read EPUBs and manga with your Anki words highlighted, and see how much of each book you already know before you start. Manga pages are read with OCR when you open a chapter.'),
     drop, h('div', { id: 'msg', class: 'status' }), list));
 }
@@ -70,7 +70,7 @@ async function showLibraries() {
     h('h1', null, 'Library links'),
     h('p', { class: 'sub' }, 'Add the OPDS link of a library you run — Komga, Kavita, Calibre-Web and most comic/e-book servers have one. Then browse it here and tap a book or manga volume to add it. (The server has to allow this app: in Komga/Kavita that is the CORS setting with this site\'s address.)'),
     libs.length ? h('div', { class: 'card' }, libs.map(l => h('div', { class: 'row', style: { justifyContent: 'space-between' } },
-      h('a', { href: '#', onclick: e => { e.preventDefault(); browseLib(l); } }, '📚 ' + l.name), h('span', { class: 'hint' }, l.url),
+      h('a', { href: '#', onclick: e => { e.preventDefault(); browseLib(l); } }, l.name), h('span', { class: 'hint' }, l.url),
       h('button', { class: 'btn g', onclick: async () => { await JA.dict.idbSet(libsKey, libs.filter(x => x.id !== l.id)); showLibraries(); } }, 'Remove')))) : null,
     h('div', { class: 'card', style: { marginTop: '14px' } }, h('h2', null, 'Add a link'),
       h('div', { style: { display: 'grid', gap: '8px' } }, f.name, f.url, f.user, f.pass, h('div', null, h('button', { class: 'btn', onclick: add }, 'Add'))), msg)));
@@ -83,7 +83,7 @@ async function browseLib(lib, url, trail = []) {
   try { page = await JA.opds.feed(lib, url); } catch (e) { say(msg, e.message, 'bad'); return; }
   const here = url || lib.url;
   const rows = page.entries.map(e => h('div', { class: 'book', style: { padding: '12px' } },
-    e.cover ? h('img', { src: e.cover, alt: '', style: { width: '64px', height: '92px' }, onerror: ev => ev.target.remove() }) : h('div', { class: 'nocover', style: { width: '64px', height: '92px' } }, e.nav ? '📁' : '本'),
+    e.cover ? h('img', { src: e.cover, alt: '', style: { width: '64px', height: '92px' }, onerror: ev => ev.target.remove() }) : h('div', { class: 'nocover', style: { width: '64px', height: '92px' } }, e.nav ? '…' : '本'),
     h('div', { style: { flex: 1, minWidth: 0 } }, h('h3', null, e.title), h('div', { class: 'au' }, e.author || e.summary || ''),
       e.nav ? h('button', { class: 'btn g', onclick: () => browseLib(lib, e.nav, [...trail, { url: here }]) }, 'Open') : null,
       ...e.files.map(fl => h('button', { class: 'btn', style: { marginRight: '6px' }, onclick: async ev => {
@@ -91,7 +91,7 @@ async function browseLib(lib, url, trail = []) {
         try {
           const d = await JA.opds.download(lib, fl, e.title);
           await addBook(d.buf, d.name, { quiet: true });
-          ev.target.textContent = 'Added ✓';
+          ev.target.textContent = 'Added';
         } catch (err) { ev.target.textContent = err.message; }
       } }, 'Add ' + (/epub/.test(fl.type) ? 'EPUB' : 'manga'))))));
   msg.textContent = page.entries.length ? '' : 'Nothing here.';

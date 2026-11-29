@@ -91,13 +91,13 @@
 </style><link rel="stylesheet" href="../web/frame.css"></head>
 <body>
 <div class="top">
-  <b>🎬 Video</b>
+  <b>Video</b>
   <label class="btn file">Open video<input type="file" id="vfile" accept="video/*,.mkv,.mp4,.webm,.mov,.m4v"></label>
   <label class="btn g file">Open subtitles<input type="file" id="sfile" accept=".srt,.vtt,.ass,.ssa,text/plain"></label>
-  <button class="btn g" id="libBtn" title="Your own video library (Jellyfin)">📺 Library</button>
-  <button class="btn g" id="jimakuBtn" title="Find Japanese subtitles on Jimaku">🔎 Jimaku</button>
+  <button class="btn g" id="libBtn" title="Your own video library (Jellyfin)">Library</button>
+  <button class="btn g" id="jimakuBtn" title="Find Japanese subtitles on Jimaku">Jimaku</button>
   <button class="btn g" id="styleBtn" title="Subtitle look">Aa</button>
-  <button class="btn g" id="sideBtn" title="Show/hide the subtitle list">☰ Lines</button>
+  <button class="btn g" id="sideBtn" title="Show/hide the subtitle list">Lines</button>
   <span class="stats" id="names"></span>
   <span class="sp"></span>
   <button class="btn g" id="offMinus" title="Subtitles earlier (Z)">−0.25s</button>
@@ -107,14 +107,14 @@
   <button class="btn g" id="subsBtn" title="Show/hide subtitles (S)">Subs: on</button>
   <span class="stats" title="Which lines count as i+1: the one new word must be within this frequency range (empty = any)">i+1 words ranked <input id="i1lo" type="number" min="0" step="1000" placeholder="1" style="width:70px"> – <input id="i1hi" type="number" min="0" step="1000" placeholder="any" style="width:70px"></span>
   <button class="btn g" id="speed" title="Playback speed ([ slower, ] faster)">Speed 1×</button>
-  <button class="btn g" id="full" title="Full screen with subtitles">⛶</button>
+  <button class="btn g" id="full" title="Full screen with subtitles">Fullscreen</button>
 </div>
 <div class="main">
   <div class="stage">
     <div class="vwrap" id="vwrap">
       <video id="video" controls playsinline preload="metadata"></video>
       <div class="overlay" id="overlay"></div>
-      <button class="fsside" id="fsSide" title="Show/hide the subtitle list">☰</button>
+      <button class="fsside" id="fsSide" title="Show/hide the subtitle list">Lines</button>
       <button class="fsx" id="fsExit" title="Leave full screen">✕</button>
       <div class="empty" id="empty">Open a video (MP4/WebM/MOV) and its Japanese subtitles (SRT, VTT or ASS).<br>Words are highlighted by what you know in Anki — tap or hover them for meanings and cards.</div>
     </div>

@@ -59,7 +59,7 @@ async function load() {
 }
 
 function renderChecklist(st) {
-  const item = (ok, ...text) => h('div', null, ok ? h('span', { class: 'ok' }, '✔') : h('span', { class: 'bad' }, '○'), ' ', ...text);
+  const item = (ok, ...text) => h('div', null, ok ? h('span', { class: 'ok' }, 'Done') : h('span', { class: 'bad' }, 'To do'), ' ', ...text);
   $('checklist').replaceChildren(
     h('h2', null, 'Status'),
     item(st.ankiOk, st.ankiOk ? 'Anki connected' : 'Anki not connected', !st.ankiOk && st.ankiError ? [' — ', h('span', { class: 'hint' }, st.ankiError)] : null),
