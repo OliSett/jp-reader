@@ -212,10 +212,10 @@ video.jar-big.jar-big-top{bottom:auto!important;height:min(calc(100vw / var(--ja
     #jar-subside.min .jsb-body,#jar-subside.min .jsb-hd .jsb-t{display:none}
     #jar-subside .jsb-hd{display:flex;align-items:center;gap:6px;padding:10px 10px;background:#26292f;border-bottom:1px solid #333}
     #jar-subside .jsb-t{font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    #jar-subside button,#jar-subside label.jsb-b{all:unset;cursor:pointer;background:#3a3e46;color:#eee;border-radius:7px;padding:5px 9px;font-size:12.5px;line-height:1.3;white-space:nowrap}
-    #jar-subside button:hover,#jar-subside label.jsb-b:hover{background:#4a4f59}
-    #jar-subside .jsb-pri{background:#3e8ef7}
-    #jar-subside .jsb-on{background:#2f6fd0}
+    #jar-subside button,#jar-subside label.jsb-b{all:unset;cursor:pointer;background:#2f333b;color:#e8e8ea;border:1px solid #3d424b;border-radius:7px;padding:4px 9px;font-size:12.5px;line-height:1.3;white-space:nowrap}
+    #jar-subside button:hover,#jar-subside label.jsb-b:hover{background:#3c414b}
+    #jar-subside .jsb-pri{background:#3e8ef7;border-color:#3e8ef7;color:#fff}
+    #jar-subside .jsb-on{background:#2f6fd0;border-color:#2f6fd0}
     #jar-subside .jsb-body{flex:1;display:flex;flex-direction:column;min-height:0}
     #jar-subside .jsb-row{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:8px 10px;border-bottom:1px solid #2c2f35}
     #jar-subside .jsb-info{padding:8px 12px;font-size:12px;color:#aab;border-bottom:1px solid #2c2f35}
@@ -259,25 +259,25 @@ video.jar-big.jar-big-top{bottom:auto!important;height:min(calc(100vw / var(--ja
     P.showBtn = btn('Overlay on', 'Show / hide subtitles over the video', () => setShow(!P.show), 'jsb-on');
     P.info = h('div', { class: 'jsb-info' }, 'Looking for the video…');
     P.list = h('div', { class: 'jsb-list' }, h('div', { class: 'jsb-empty' },
-      'Press “🔎 Jimaku” to find Japanese subtitles for this video, or open a subtitle file (.srt, .vtt or .ass) — you can also drag it here.', h('br'), h('br'),
+      'Press “Jimaku” to find Japanese subtitles for this video, or open a subtitle file (.srt, .vtt or .ass) — you can also drag it here.', h('br'), h('br'),
       'Subtitles appear over the video, also in fullscreen. Hover or tap a word for its meaning and to make a card. ',
       'If they are early or late, use −/+ to shift them.'));
     P.el = h('div', { id: 'jar-subside', 'data-jar-own': '' },
       h('div', { class: 'jsb-hd' },
-        h('button', { title: 'Collapse', onclick: () => { P.el.classList.toggle('min'); if (!narrow()) J.panelOffset(P.el.classList.contains('min') ? 44 : 360); if (P.fit) P.fit(); if (P.big) setBig(true); } }, narrow() ? '▾' : '⇥'),
-        h('span', { class: 'jsb-t' }, '字幕 Subtitles'),
+        P.colBtn = h('button', { title: 'Collapse', onclick: () => { const m = P.el.classList.toggle('min'); P.colBtn.textContent = narrow() ? (m ? '\u25b4' : '\u25be') : (m ? '\u2039' : '\u203a'); if (!narrow()) J.panelOffset(m ? 44 : 360); if (P.fit) P.fit(); if (P.big) setBig(true); } }, narrow() ? '\u25be' : '\u203a'),
+        h('span', { class: 'jsb-t' }, 'Subtitles'),
         h('label', { class: 'jsb-b jsb-pri', title: 'Open a subtitle file' }, 'Open file', file),
-        btn('✕', 'Close subtitles', closePanel)),
+        btn('Close', 'Close subtitles', closePanel)),
       h('div', { class: 'jsb-body' },
         h('div', { class: 'jsb-row' },
-          btn('⏮', 'Previous line', () => cmd('prev')), btn('↻', 'Replay line', () => cmd('replay')), btn('⏯', 'Play / pause', () => cmd('playpause')), btn('⏭', 'Next line', () => cmd('next')),
+          btn('Prev', 'Previous line', () => cmd('prev')), btn('Replay', 'Replay line', () => cmd('replay')), btn('Play', 'Play / pause', () => cmd('playpause')), btn('Next', 'Next line', () => cmd('next')),
           P.autoBtn, P.showBtn,
           P.speedBtn = btn('1×', 'Playback speed (tap to change)', () => setRate([0.5, 0.75, 1, 1.25, 1.5].find(x => x > (P.rate || 1) + 0.001) || 0.5))),
         h('div', { class: 'jsb-row' },
           btn('−', 'Subtitles earlier', () => setOffset(P.offset - 0.25)), P.offEl, btn('+', 'Subtitles later', () => setOffset(P.offset + 0.25)),
           btn('Find video', 'Search the page for the video again', () => send({ type: 'subsStart' })),
           P.bigBtn = btn('Big video', 'Make the video fill the screen, with your subtitles over it', () => setBig(!P.big)),
-          P.jBtn = btn('🔎 Jimaku', 'Find Japanese subtitles for this video on jimaku.cc', () => toggleTool('j')),
+          P.jBtn = btn('Jimaku', 'Find Japanese subtitles for this video on jimaku.cc', () => toggleTool('j')),
           P.aaBtn = btn('Aa', 'Subtitle size, position, colour and font', () => toggleTool('aa'))),
         P.jEl = h('div', { class: 'jsb-tool', hidden: '' }),
         P.aaEl = h('div', { class: 'jsb-tool', hidden: '' }),

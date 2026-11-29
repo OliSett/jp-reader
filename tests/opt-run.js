@@ -1,0 +1,33 @@
+const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path');
+const SRC = '/home/claude/src';
+const man = JSON.parse(fs.readFileSync(SRC + '/manifest.json', 'utf8'));
+const bgTags = man.background.scripts.map(s => `<script src="/ext/${s}"></script>`).join('');
+(async () => {
+  const b = await chromium.launch();
+  const page = await (await b.newContext({ viewport: { width: 1000, height: 1100 }, colorScheme: process.argv[3] || 'light' })).newPage();
+  const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  await page.route('**/*', async r => {
+    const u = new URL(r.request().url());
+    if (u.host === 'jimaku.cc') return r.fulfill({ json: [{ id: 1, name: 'x' }, { id: 2, name: 'y' }] });
+    if (u.host !== 'o.test') return r.abort();
+    let f = u.pathname === '/shim.js' ? '/home/claude/tests/saf/shim.js' : path.join(SRC, u.pathname.replace(/^\/ext\//, ''));
+    if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: '' });
+    let body = fs.readFileSync(f);
+    const ct = f.endsWith('.js') ? 'application/javascript' : f.endsWith('.css') ? 'text/css' : f.endsWith('.html') ? 'text/html' : 'application/octet-stream';
+    if (f.endsWith('options.html')) body = body.toString().replace('<head>', '<head><script src="/shim.js"></script>' + bgTags + '<script>__phase("ct")</script>').replace(/href="ui.css"/, 'href="/ext/pages/ui.css"').replace(/src="\.\.\/lib/g, 'src="/ext/lib').replace(/src="(api|options|ai-settings|sub-settings)\.js"/g, 'src="/ext/pages/$1.js"');
+    return r.fulfill({ body, contentType: ct });
+  });
+  await page.goto('http://o.test/ext/pages/options.html');
+  await page.waitForSelector('#subs .sp-prev', { timeout: 15000 });
+  await page.fill('#subs input[type=password]', 'abc');
+  await page.evaluate(() => { const r = document.querySelector('#subs input[type=range]'); r.value = '160'; r.dispatchEvent(new Event('input')); document.querySelectorAll('#subs .sp-chk input')[1].click(); document.querySelectorAll('#subs .sp-chk input')[2].click(); });
+  await page.click('#subs >> text=Test key');
+  await page.waitForTimeout(800);
+  console.log('status:', await page.textContent('#subs .status'));
+  console.log('stored:', await page.evaluate(() => JSON.stringify(__store.subStyle) + ' ' + JSON.stringify(__store.settings && __store.settings.jimakuKey)));
+  await page.locator('#subs').screenshot({ path: '/home/claude/tests/opt-subs.png' });
+  await page.screenshot({ path: '/home/claude/tests/opt-full.png', fullPage: true });
+  console.log('errors:', errs);
+  await b.close();
+})();

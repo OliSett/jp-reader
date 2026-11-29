@@ -5,7 +5,7 @@ async function tab() { return (await browser.tabs.query({ active: true, currentW
 function safariLayout() {
   // iPhone: no Anki here; books, videos and word lists live in the JP Reader app
   for (const id of ['books', 'video', 'rec', 'bulk']) { const el = $(id); if (el) (el.closest('.two') || el).hidden = true; }
-  $('toPhone').textContent = '📖 Send this page to my Books';
+  $('toPhone').textContent = 'Send this page to my Books';
   $('sync').textContent = 'Sync with Firefox';
   $('sync').closest('.two').hidden = false; $('sync').hidden = false; $('opt').hidden = false;
   const k = document.querySelector('.k'); if (k) k.textContent = 'Tap a highlighted word for its meaning and to make a card.';
@@ -60,7 +60,7 @@ $('toPhone').onclick = async () => {
     const t = await tab();
     const page = await browser.tabs.sendMessage(t.id, { type: 'jar-page-text' });
     await bg('inboxAdd', { item: page });
-    $('toPhone').textContent = '✓ Sent — it will be in Books on your phone';
+    $('toPhone').textContent = 'Sent. It will be in Books on your phone';
   } catch (e) { $('toPhone').textContent = e.message; }
 };
 $('books').onclick = () => { browser.tabs.create({ url: browser.runtime.getURL('pages/reader.html') }); window.close(); };

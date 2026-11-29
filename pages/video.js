@@ -280,10 +280,10 @@ async function autoJimaku(fileName) {
   $('cov').textContent = `Looking for subtitles on Jimaku: ${title}${ep !== null ? ' #' + ep : ''}…`;
   try {
     const entries = await bg('jimaku', { op: 'search', query: title });
-    if (!entries.length) { $('cov').textContent = `Jimaku has no match for “${title}”. Tap 🔎 Jimaku to search yourself.`; return; }
+    if (!entries.length) { $('cov').textContent = `Jimaku has no match for “${title}”. Tap Jimaku to search yourself.`; return; }
     const files = await bg('jimaku', { op: 'files', id: entries[0].id, episode: ep });
     const f = bestFile(files, ep);
-    if (!f) { $('cov').textContent = `Found “${entries[0].name}” on Jimaku, but no file for episode ${ep}. Tap 🔎 Jimaku to choose.`; return; }
+    if (!f) { $('cov').textContent = `Found “${entries[0].name}” on Jimaku, but no file for episode ${ep}. Tap Jimaku to choose.`; return; }
     const sub = await jimakuText(f, ep);
     if (await useSubs(sub.text, sub.name)) { autoSubs = true; JA_toast(`Subtitles from Jimaku: ${entries[0].japanese_name || entries[0].name} — ${sub.name}`); }
   } catch (e) { $('cov').textContent = 'Jimaku: ' + e.message; }
@@ -488,7 +488,7 @@ async function libOpen(item) {
       const playable = it.MediaType === 'Video' || ['Episode', 'Movie', 'Video'].includes(it.Type);
       const label = it.Type === 'Episode' ? `${it.IndexNumber != null ? it.IndexNumber + '. ' : ''}${it.Name}` : it.Name;
       return h('div', { class: 'it', onclick: () => (playable ? jfPlay(it) : libOpen(it)) },
-        h('div', null, (playable ? '▶ ' : '📁 ') + label, h('small', null, [it.ProductionYear, it.Type === 'Episode' && it.SeriesName].filter(Boolean).join(' · '))));
+        h('div', null, (playable ? '' : 'Folder: ') + label, h('small', null, [it.ProductionYear, it.Type === 'Episode' && it.SeriesName].filter(Boolean).join(' · '))));
     }));
   } catch (e) { $('libMsg').textContent = e.message; }
 }

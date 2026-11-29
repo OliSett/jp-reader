@@ -3,15 +3,17 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI","Hiragino Sans","Noto Sans JP",sans-serif}
 .wrap{max-width:980px;margin:0 auto;padding:28px 20px 60px}
-h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:0 0 10px}
+h1{font-size:22px;font-weight:650;letter-spacing:-.01em;margin:0 0 4px}h2{font-size:15px;font-weight:650;margin:0 0 10px}h3{font-size:14px;font-weight:650;margin:0 0 6px}
 .sub{color:var(--mute);margin:0 0 22px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px 22px;margin-bottom:14px}
 label.f{display:block;font-weight:600;margin:12px 0 4px}
 .hint{color:var(--mute);font-size:12.5px;font-weight:400}
 input[type=text],input[type=number],input[type=password],select,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
 textarea{min-height:160px;resize:vertical}
-.btn{display:inline-flex;align-items:center;gap:6px;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+.btn{display:inline-flex;align-items:center;gap:6px;background:var(--blue);color:#fff;border:1px solid var(--blue);border-radius:8px;padding:7px 14px;font:inherit;font-weight:600;cursor:pointer;transition:filter .12s,background .12s}
+.btn:hover{filter:brightness(1.07)}
 .btn.g{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.g:hover{background:var(--bg);filter:none}
 .btn:disabled{opacity:.5;cursor:default}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
@@ -29,3 +31,25 @@ td input[type=text]{padding:4px 6px}
 pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;max-height:360px;font-size:12px}
 .status{min-height:20px;margin-top:8px}
 .sticky{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 0 2px;margin-top:10px}
+
+input:focus-visible,select:focus-visible,textarea:focus-visible,.btn:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+input[type=range]{accent-color:var(--blue)}
+.status.ok{color:var(--green)}.status.bad{color:var(--red)}
+.card > .hint:first-of-type{margin-top:0}
+/* subtitle look preview + controls */
+.sp-prev{position:relative;height:150px;border-radius:10px;overflow:hidden;margin:4px 0 14px;border:1px solid var(--line);
+  background:linear-gradient(135deg,#243247,#3b2f4a 55%,#1d2b25);--sc:1;--col:#fff;--bg:.66;--pos:10%}
+.sp-prev .sp-line{position:absolute;left:50%;transform:translateX(-50%);bottom:var(--pos);max-width:92%;text-align:center;white-space:nowrap;
+  font:600 calc(17px * var(--sc))/1.4 "Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif;color:var(--col);background:rgba(0,0,0,var(--bg));padding:.2em .7em;border-radius:7px;text-shadow:0 1px 2px #000}
+.sp-prev.top .sp-line{bottom:auto;top:var(--pos)}
+.sp-prev.serif .sp-line{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif}
+.sp-prev.outline .sp-line{text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 2px 0 #000}
+.sp-row{display:flex;align-items:center;gap:12px;margin:8px 0}
+.sp-lab{width:92px;flex:none;font-weight:600}
+.sp-row input[type=range]{flex:1;min-width:0}
+.sp-val{width:46px;text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
+.sp-sw{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sp-sw button{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);padding:0;cursor:pointer}
+.sp-sw button.on{border-color:var(--blue);box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--blue)}
+.sp-sw input[type=color]{width:30px;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer}
+.sp-chk{display:inline-flex;align-items:center;gap:4px}
