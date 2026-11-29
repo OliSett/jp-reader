@@ -1,0 +1,35 @@
+const { chromium, devices } = require('playwright');
+const fs = require('fs'), path = require('path');
+const EXT = process.argv[2] || '/home/claude/jp-reader-safari/extension', HERE = __dirname + '/saf';
+(async () => {
+  const b = await chromium.launch();
+  const page = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
+  const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  await page.route('**/*', async r => {
+    const u = new URL(r.request().url());
+    if (u.host !== 'saf.test') return r.abort();
+    const f = u.pathname.startsWith('/ext/') ? path.join(EXT, u.pathname.slice(5)) : path.join(HERE, u.pathname === '/test.mp4' ? '../../assets/test.mp4' : u.pathname);
+    const g = fs.existsSync(f) ? f : path.join(HERE, '../assets/test.mp4');
+    if (!fs.existsSync(f) && u.pathname !== '/test.mp4') return r.fulfill({ status: 404, body: '' });
+    const type = f.endsWith('.js') ? 'application/javascript' : f.endsWith('.html') ? 'text/html' : f.endsWith('.mp4') ? 'video/mp4' : 'application/octet-stream';
+    return r.fulfill({ body: fs.readFileSync(g), contentType: type });
+  });
+  await page.goto('http://saf.test/top.html');
+  await page.waitForFunction(() => window.__jar, null, { timeout: 15000 });
+  await page.waitForTimeout(1500);
+  console.log('start:', JSON.stringify(await page.evaluate(() => browser.runtime.sendMessage({ type: 'subsStart' }))));
+  await page.waitForTimeout(2500);
+  const fr = page.frames()[1];
+  console.log('errs so far', errs); console.log('panel:', await page.evaluate(() => !!document.getElementById('jar-subside')));
+  console.log('btns:', await page.evaluate(() => [...document.querySelectorAll('#jar-subside button')].map(b => b.textContent).join('|')));
+  console.log('info:', await page.evaluate(() => document.querySelector('#jar-subside .jsb-info').textContent));
+  await page.evaluate(() => [...document.querySelectorAll('#jar-subside button')].find(b => /Big video/.test(b.textContent)).click());
+  await page.waitForTimeout(1500);
+  console.log('video:', await fr.evaluate(() => { const v = document.getElementById('v'); const r = v.getBoundingClientRect(); return [v.className, Math.round(r.width), Math.round(r.height)]; }));
+  console.log('iframe:', await page.evaluate(() => { const f = document.getElementById('f'); const r = f.getBoundingClientRect(); return [f.className, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), innerWidth, innerHeight]; }));
+  await page.evaluate(() => [...document.querySelectorAll('#jar-subside button')].find(b => /Normal size/.test(b.textContent)).click()); await page.waitForTimeout(800);
+  console.log('after normal:', await page.evaluate(() => { const f = document.getElementById('f'); const r = f.getBoundingClientRect(); return [f.className, Math.round(r.width), Math.round(r.height)]; }));
+  await page.screenshot({ path: '/home/claude/tests/big.png' });
+  console.log('errors:', errs);
+  await b.close();
+})();

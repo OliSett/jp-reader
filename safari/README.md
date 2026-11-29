@@ -10,7 +10,7 @@
 
 Updating: build again the same way. Your words, settings and the link with Firefox stay.
 
-## New in 1.9.3
+## New in 1.9.4
 - **Better parsing**: speaker names like （めぐみん） at the start of a line are skipped, います/ます are read as grammar
   (not 在す / 鱒), katakana words like キレイ or ヒイイッ aren't cut up, and names ending in ん stay whole.
 - **Jimaku subtitles**: in the subtitle panel, **🔎 Jimaku** finds Japanese subtitles for the video by the page title

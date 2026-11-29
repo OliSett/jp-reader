@@ -138,12 +138,26 @@
   }
   function loop() { tick(); place(); if (V.video && !V.video.paused) requestAnimationFrame(loop); }
 
+  /** position:fixed is trapped by a transformed/clipped parent: lift those effects while the video is big. */
+  function freeAncestors(el, on) {
+    if (!document.getElementById('jar-bigc-style')) {
+      const st = document.createElement('style'); st.id = 'jar-bigc-style';
+      st.textContent = '[data-jar-bigc]{transform:none!important;filter:none!important;contain:none!important;perspective:none!important;will-change:auto!important;clip-path:none!important;backdrop-filter:none!important;overflow:visible!important}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    for (const a of document.querySelectorAll('[data-jar-bigc]')) a.removeAttribute('data-jar-bigc');
+    if (!on) return;
+    for (let a = el && el.parentElement; a && a !== document.documentElement; a = a.parentElement) a.setAttribute('data-jar-bigc', '');
+  }
+
   function startVideoSide() {
     attachVideo();
     overlay();
     clearInterval(V.timer);
     // follow layout changes, new players (next episode) and fullscreen
     V.timer = setInterval(() => { if (!V.video || !V.video.isConnected) attachVideo(); place(); }, 1000);
+    // tell the page how big this player frame is, so "Big video" can stretch the right <iframe>
+    if (!J.TOP && !(V.video && V.video.classList.contains('jar-big'))) relay(0, { type: 'jar-subs-fsize', w: innerWidth, h: innerHeight });
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
     document.addEventListener('fullscreenchange', () => setTimeout(place, 50));
@@ -183,6 +197,7 @@ video.jar-big.jar-big-top{bottom:auto!important;height:min(calc(100vw / var(--ja
         de.style.setProperty('--jar-big-bottom', (J.TOP ? (m.reserve || 0) : 0) + 'px');
         if (V.video) {
           V.video.classList.toggle('jar-big', !!m.on);
+          freeAncestors(V.video, !!m.on);
           // phone: the video sits at the top at its own height, so everything below is free for subtitles and the reader
           V.video.classList.toggle('jar-big-top', !!(m.on && m.top));
           const ar = V.video.videoWidth && V.video.videoHeight ? V.video.videoWidth / V.video.videoHeight : 16 / 9;
@@ -194,7 +209,7 @@ video.jar-big.jar-big-top{bottom:auto!important;height:min(calc(100vw / var(--ja
         break;
       }
       case 'stop':
-        if (V.video) V.video.classList.remove('jar-big');
+        if (V.video) { V.video.classList.remove('jar-big'); freeAncestors(null, false); }
         clearInterval(V.timer);
         if (V.ov) V.ov.remove();
         V.ov = null; V.cues = []; V.cur = -1;
@@ -419,6 +434,7 @@ video.jar-big.jar-big-top{bottom:auto!important;height:min(calc(100vw / var(--ja
 
   function closePanel() {
     if (P.videoFrame !== null) relay(P.videoFrame, { type: 'jar-subs-cmd', cmd: 'stop' });
+    if (P.big) bigFrame(false);
     if (P.el) P.el.remove();
     P.el = null; P.cues = []; P.cueEls = [];
     J.panelOffset(0);
@@ -428,6 +444,32 @@ video.jar-big.jar-big-top{bottom:auto!important;height:min(calc(100vw / var(--ja
   // a phone, even when the site shows its desktop layout (then the page is zoomed out: scale the panel back up)
   const narrow = () => innerWidth <= 700 || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 820);
   const phoneZoom = () => (narrow() && innerWidth > screen.width * 1.2 ? innerWidth / screen.width : 1);
+  /** A player inside an <iframe>: the video can only fill its own frame, so the page stretches the iframe itself. */
+  function bigFrame(on, reserve, top) {
+    if (P.videoFrame === null || P.videoFrame === 0) return;
+    if (!document.getElementById('jar-bigframe-style')) {
+      const st = document.createElement('style'); st.id = 'jar-bigframe-style';
+      st.textContent = `iframe.jar-big-frame{position:fixed!important;left:0!important;top:0!important;right:auto!important;bottom:auto!important;width:100vw!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;z-index:2147483640!important;background:#000!important;transform:none!important;height:calc(100vh - var(--jar-big-bottom,0px))!important}
+iframe.jar-big-frame.jar-big-top{height:min(calc(100vw / var(--jar-ar,1.7778)),calc(100vh - var(--jar-big-bottom,0px)))!important}`;
+      (document.head || document.documentElement).appendChild(st);
+    }
+    if (!P.bigIframe || !P.bigIframe.isConnected) {
+      const fs = P.fsize || {};
+      const all = [...document.querySelectorAll('iframe')].filter(f => !f.closest('[data-jar-own]'));
+      const close = all.filter(f => fs.w && Math.abs(f.clientWidth - fs.w) <= 3 && Math.abs(f.clientHeight - fs.h) <= 3);
+      const pool = close.length ? close : all;
+      P.bigIframe = pool.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0] || null;
+    }
+    const f = P.bigIframe;
+    if (!f) return;
+    const de = document.documentElement;
+    de.style.setProperty('--jar-big-bottom', (reserve || 0) + 'px');
+    if (P.bigAr) de.style.setProperty('--jar-ar', String(P.bigAr));
+    f.classList.toggle('jar-big-frame', !!on);
+    freeAncestors(f, !!on);
+    f.classList.toggle('jar-big-top', !!(on && top));
+    if (!on) P.bigIframe = null;
+  }
   function setBig(on) {
     P.big = on;
     P.bigBtn.classList.toggle('jsb-on', on);
@@ -436,6 +478,7 @@ video.jar-big.jar-big-top{bottom:auto!important;height:min(calc(100vw / var(--ja
     if (!on) P.bigAr = 0;
     if (P.fit) P.fit();
     const reserve = narrow() && P.el && !P.el.classList.contains('min') ? Math.round(P.el.getBoundingClientRect().height) : 0;
+    bigFrame(on, reserve, narrow());
     cmd('big', { on, reserve, top: narrow() });
   }
   /** The video frame tells us the video's shape: size the sheet to the space under the video. */
@@ -444,6 +487,7 @@ video.jar-big.jar-big-top{bottom:auto!important;height:min(calc(100vw / var(--ja
     P.bigAr = m.ar;
     if (P.fit) P.fit();
     const reserve = P.el.classList.contains('min') ? 0 : Math.round(P.el.getBoundingClientRect().height);
+    bigFrame(true, reserve, true);
     cmd('big', { on: true, reserve, top: true });
   }
   function setRate(r) {
@@ -559,6 +603,7 @@ video.jar-big.jar-big-top{bottom:auto!important;height:min(calc(100vw / var(--ja
     else if (m.type === 'jar-subs-sidebar' && J.TOP) openPanel(m.videoFrame);
     else if (m.type === 'jar-subs-time' && J.TOP) onTime(m);
     else if (m.type === 'jar-subs-bigsize' && J.TOP) onBigSize(m);
+    else if (m.type === 'jar-subs-fsize' && J.TOP) P.fsize = { w: m.w, h: m.h };
     return undefined;
   });
 })();
