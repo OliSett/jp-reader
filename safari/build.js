@@ -13,7 +13,7 @@ const version = JSON.parse(fs.readFileSync(path.join(SRC, 'manifest.json'), 'utf
 const BG = ['lib/boot.js', 'lib/kana.js', 'lib/deinflect.js', 'lib/archive.js', 'lib/subtitles.js', 'lib/dictionary.js', 'lib/tokenizer.js',
   'lib/frequency.js', 'lib/shared.js', 'lib/engine.js', 'lib/sync.js', 'lib/jiten.js', 'lib/recommend.js', 'lib/settings.js', 'lib/safari-data.js', 'background.js'];
 const CONTENT = ['lib/subtitles.js', 'content/content.js', 'content/subs.js'];
-const FILES = [...new Set([...BG, ...CONTENT, 'pages/api.js', 'pages/safari-settings.html', 'pages/safari-settings.js', 'pages/ai-settings.js', 'pages/sub-settings.js', 'pages/ui.css',
+const FILES = [...new Set([...BG, ...CONTENT, 'pages/api.js', 'pages/safari-settings.html', 'pages/safari-settings.js', 'pages/ai-settings.js', 'pages/sub-settings.js', 'pages/freq-stats.js', 'pages/ui.css',
   'popup/popup.html', 'popup/popup.js'])];
 
 const escape = s => s.replace(/[^\x00-\x7f]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));

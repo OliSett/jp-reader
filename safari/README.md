@@ -10,7 +10,11 @@
 
 Updating: build again the same way. Your words, settings and the link with Firefox stay.
 
-## New in 1.9.4
+## New in 1.10.0
+- **Your words by frequency** (Settings): typical rank of the words you know, and how much of each frequency band you know. Books, videos and the subtitle panel show the typical word rank of what you read or watch.
+- **Scan pages** (in the JP Reader app on the phone): photograph a paper book, the text is read with OCR and becomes a book you can tap.
+
+## Earlier
 - **Better parsing**: speaker names like （めぐみん） at the start of a line are skipped, います/ます are read as grammar
   (not 在す / 鱒), katakana words like キレイ or ヒイイッ aren't cut up, and names ending in ん stay whole.
 - **Jimaku subtitles**: in the subtitle panel, **🔎 Jimaku** finds Japanese subtitles for the video by the page title

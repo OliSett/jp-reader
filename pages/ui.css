@@ -53,3 +53,14 @@ input[type=range]{accent-color:var(--blue)}
 .sp-sw button.on{border-color:var(--blue);box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--blue)}
 .sp-sw input[type=color]{width:30px;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer}
 .sp-chk{display:inline-flex;align-items:center;gap:4px}
+
+/* your words by frequency */
+.fs-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:6px}
+.fs-stat{border:1px solid var(--line);border-radius:9px;padding:10px 12px}
+.fs-stat b{display:block;font-size:21px;font-weight:650;font-variant-numeric:tabular-nums}
+.fs-stat span{color:var(--mute);font-size:12.5px}
+.fs-band{display:grid;grid-template-columns:86px 1fr 44px;gap:10px;align-items:center;font-size:12.5px;margin:5px 0}
+.fs-lab{color:var(--mute);font-variant-numeric:tabular-nums}
+.fs-meter{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.fs-meter i{display:block;height:100%}
+.fs-pct{text-align:right;font-variant-numeric:tabular-nums}

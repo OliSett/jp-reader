@@ -39,6 +39,11 @@ async function render() {
   lines.push(['Known ', h('b', null, String(c.known)), ' · Learning ', h('b', null, String(c.learning)), ' · New ', h('b', null, String(c.new)), st.manual ? ` · Marked ${st.manual}` : '']);
   if (st.lastSync) lines.push([h('span', { class: 'hint' }, `Last sync ${new Date(st.lastSync).toLocaleString()}`)]);
   $('s').replaceChildren(...lines.map(l => h('div', null, l)));
+  bg('freqProfile').then(p => {
+    if (!p || !p.words) return;
+    const rk = n => '#' + n.toLocaleString();
+    $('s').append(h('div', { title: 'Frequency rank: 1 is the most common word in Japanese' }, `Your words: typically ${rk(p.median)}${p.solidTo ? `, most known up to ${rk(p.solidTo)}` : ''}`));
+  }).catch(() => {});
   $('toPhone').hidden = !(st.phone && st.phone.enabled);
   if (st.platform === 'safari') safariLayout();
   try {

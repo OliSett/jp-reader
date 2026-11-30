@@ -559,7 +559,8 @@ iframe.jar-big-frame.jar-big-top{height:min(calc(100vw / var(--jar-ar,1.7778)),c
       if (r.i1) i1++;
     }
     const where = P.videoFrame === null ? ' · no video found yet — start the video, then press “Find video”' : '';
-    P.info.textContent = tot ? `${P.name}: ${Math.round((known / tot) * 100)}% of words known · ${i1} i+1 lines${where}` : `${P.name}${where}`;
+    const ft = J.freqText ? J.freqText(J.freqStats(P.list)) : '';
+    P.info.textContent = tot ? `${P.name}: ${Math.round((known / tot) * 100)}% of words known · ${i1} i+1 lines${ft ? ' · ' + ft : ''}${where}` : `${P.name}${where}`;
   }
 
   function onTime(m) {

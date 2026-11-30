@@ -408,6 +408,8 @@
     .bar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:#333}
     .bar i{display:block;height:100%}
     .nums{display:flex;justify-content:space-between;color:#bbb;font-size:12px}
+    .fqline{color:#aaa;font-size:12px}
+    .fqline:empty{display:none}
     .big{font-size:26px;font-weight:700}
     .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
     button.b{background:#3e8ef7;color:#fff;border:0;border-radius:7px;padding:6px 10px;font-size:12px;cursor:pointer}
@@ -451,6 +453,7 @@
           h('div', null, h('span', { class: 'big pct' }, '–'), ' ', h('span', { class: 'lbl' }, 'of words on this page are known')),
           h('div', { class: 'bar' }),
           h('div', { class: 'nums' }),
+          h('div', { class: 'fqline', title: 'Frequency rank: 1 is the most common word. Typical is the median of the different words on this page.' }),
           h('div', { class: 'tabs' }, tab(0, 'Not in Anki', true), tab(2, 'Learning'), tab(1, 'New')),
           h('div', { class: 'row' }, h('button', { class: 'b g all' }, 'Select all'), h('button', { class: 'b g none' }, 'None'), h('span', { class: 'sp' }),
             h('button', { class: 'b g sort', title: 'Sort the list' }, 'Sort: on page')),
@@ -509,6 +512,8 @@
       const uniq = [0, 0, 0, 0];
       for (const w of words.values()) if (w.count) uniq[Math.min(w.st, 3)]++;
       ui.$('.nums').replaceChildren(h('span', null, `${uniq[3]} known`), h('span', null, `${uniq[2]} learning`), h('span', null, `${uniq[1]} new`), h('span', null, `${uniq[0]} not in Anki`));
+      const ft = freqText(freqStats());
+      ui.$('.fqline').textContent = ft ? ft[0].toUpperCase() + ft.slice(1) : '';
       const keys = listKeys();
       ui.list.replaceChildren();
       for (const k of keys.slice(0, 300)) {
@@ -731,6 +736,25 @@
    * Is this subtitle line i+1? Exactly one word you don't know, and that word is not in Anki yet
    * and within the frequency range set in Settings (i+1 words: rank from / up to).
    */
+  /** How common the words here are: median frequency rank of the different words, and of the ones you don't know. */
+  function freqStats(root) {
+    let list;
+    if (root) {
+      const cnt = new Map();
+      for (const sp of root.querySelectorAll('.jar-w')) cnt.set(sp.dataset.k, (cnt.get(sp.dataset.k) || 0) + 1);
+      list = [...cnt].map(([k, n]) => { const w = words.get(k); return w ? { w, n } : null; }).filter(Boolean);
+    } else list = [...words.values()].filter(w => w.count > 0).map(w => ({ w, n: w.count }));
+    const all = [], unk = [];
+    for (const { w } of list) {
+      if (!(w.f > 0)) continue;
+      all.push(w.f);
+      if (!(w.st >= 3 || (w.st === 2 && settings.countLearning !== false))) unk.push(w.f);
+    }
+    const q = (a, p) => (a.length ? a.sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(p * a.length))] : null);
+    return { median: q(all, 0.5), unknownMedian: q(unk, 0.5), p90: q(all, 0.9), rated: all.length };
+  }
+  const freqText = f => (f && f.median ? `typical word ${fmtRank(f.median)}${f.unknownMedian ? ` · typical unknown ${fmtRank(f.unknownMedian)}` : ''}` : '');
+
   function lineStats(el) {
     let tot = 0, known = 0, unknown = 0, target = null;
     const seen = new Set();
@@ -768,6 +792,8 @@
 
   window.__jar = {
     lineStats,
+    freqStats,
+    freqText,
     itemsIn,
     addItems,
     reloadSettings: () => loadSettings().then(() => { renderPanel(); window.dispatchEvent(new Event('jar-settings')); }),

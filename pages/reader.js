@@ -4,6 +4,7 @@ let books = [];          // metadata list (kv 'books')
 let current = null;      // { meta, book, ch }
 let blobCache = new Map();
 let settings = null;
+let profile = null;       // how common the words you know are (frequency list)
 
 const pct = v => (v === null || v === undefined ? '–' : `${Math.round(v * 10) / 10}%`);
 const save = () => JA.dict.idbSet('books', books);
@@ -12,6 +13,7 @@ const metaOf = id => books.find(b => b.id === id);
 async function init() {
   settings = (await bg('getState')).settings;
   books = (await JA.dict.idbGet('books')) || [];
+  bg('freqProfile').then(p => { profile = p; if (!current) showLibrary(); }).catch(() => {});
   route();
   checkInbox();
 }
@@ -44,9 +46,135 @@ function showLibrary() {
     : h('p', { class: 'hint' }, 'No books yet.');
   app.replaceChildren(h('div', { class: 'wrap' },
     h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' } }, h('h1', { style: { flex: 1 } }, 'Books'),
+      h('button', { class: 'btn', title: 'Photograph pages of a paper book: the text is read with OCR', onclick: () => pickPhotos() }, 'Scan pages'),
       h('button', { class: 'btn g', title: 'Your own library server (Komga, Kavita, Calibre-Web…)', onclick: showLibraries }, 'Library links')),
-    h('p', { class: 'sub' }, 'Read EPUBs and manga with your Anki words highlighted, and see how much of each book you already know before you start. Manga pages are read with OCR when you open a chapter.'),
-    drop, h('div', { id: 'msg', class: 'status' }), list));
+    h('p', { class: 'sub' }, 'Read EPUBs and manga with your Anki words highlighted, and see how much of each book you already know before you start. Manga pages are read with OCR when you open a chapter. Reading a paper book? Scan pages takes photos and turns them into text you can tap.'),
+    profileLine(), drop, h('div', { id: 'msg', class: 'status' }), list));
+}
+
+// ---------------- word frequency ----------------
+const rk = n => (n ? '#' + n.toLocaleString() : '–');
+/** "Typical word #1,200 · typical unknown word #6,800 · easier than your level" */
+function freqLine(f) {
+  const parts = [`Typical word ${rk(f.median)}`];
+  if (f.unknownMedian) parts.push(`typical unknown word ${rk(f.unknownMedian)}`);
+  if (profile && profile.median && f.median) {
+    const r = f.median / profile.median;
+    parts.push(r <= 0.8 ? 'easier than the words you know' : r >= 1.25 ? 'harder than the words you know' : 'close to your level');
+  }
+  return parts.join(' · ');
+}
+function profileLine() {
+  if (!profile || !profile.words) return null;
+  return h('div', { class: 'card', style: { padding: '12px 16px', display: 'flex', gap: '22px', flexWrap: 'wrap', alignItems: 'baseline' } },
+    h('div', null, h('b', { style: { fontSize: '20px' } }, rk(profile.median)), h('span', { class: 'hint' }, ' typical rank of the words you know')),
+    profile.solidTo ? h('div', null, h('b', { style: { fontSize: '20px' } }, rk(profile.solidTo)), h('span', { class: 'hint' }, ' you know most words up to here')) : null,
+    h('div', { class: 'hint' }, `${profile.words.toLocaleString()} words with a frequency rank`));
+}
+
+// ---------------- scanned pages (photos of a paper book) ----------------
+/** Choose photos (on a phone: take them with the camera), then where they go. */
+function pickPhotos(bookId) {
+  const input = h('input', { type: 'file', accept: 'image/*', multiple: true, style: { display: 'none' } });
+  input.addEventListener('change', () => { const files = [...input.files]; input.remove(); if (files.length) choosePhotoBook(files, bookId); });
+  document.body.append(input);
+  input.click();
+}
+function choosePhotoBook(files, bookId) {
+  const photoBooks = books.filter(b => b.photo).sort((a, b) => (b.opened || b.added) - (a.opened || a.added));
+  if (bookId) { scanPhotos(files, bookId); return; }
+  const sel = h('select', null, ...photoBooks.map(b => h('option', { value: b.id }, b.title)), h('option', { value: '' }, 'New book…'));
+  const name = h('input', { type: 'text', placeholder: 'Book title', value: '' });
+  const nameRow = h('div', { class: 'row' }, h('label', null, 'Title'), name);
+  const sync = () => { nameRow.hidden = !!sel.value; };
+  sel.addEventListener('change', sync);
+  const dlg = h('dialog', { class: 'scan' },
+    h('h3', null, `Add ${files.length} photo${files.length === 1 ? '' : 's'}`),
+    h('p', { class: 'hint' }, 'Each photo becomes a page. Put them in a book you are already scanning, or start a new one.'),
+    h('div', { class: 'row' }, h('label', null, 'Book'), sel), nameRow,
+    h('div', { class: 'row', style: { justifyContent: 'flex-end' } },
+      h('button', { class: 'btn g', onclick: () => dlg.close() }, 'Cancel'),
+      h('button', { class: 'btn', onclick: () => { dlg.close(); scanPhotos(files, sel.value || null, name.value.trim()); } }, 'Read text')));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  sync();
+  dlg.showModal();
+  if (!photoBooks.length) name.focus();
+}
+
+/** OCR the photos one by one and add them as pages, then open the first new page. */
+async function scanPhotos(files, bookId, title) {
+  let meta = bookId ? metaOf(bookId) : null;
+  const status = h('div', { class: 'scanmsg' });
+  document.body.append(status);
+  const show = (t, cls) => { status.className = 'scanmsg' + (cls ? ' ' + cls : ''); status.textContent = t; };
+  try {
+    if (!meta) {
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      meta = { id, photo: true, title: title || `Scanned ${new Date().toLocaleDateString()}`, author: '', added: Date.now(), chapters: [], cover: null, pos: { ch: 0, frac: 0 }, vertical: false };
+      books.push(meta);
+      await JA.dict.idbSet('photopages:' + id, []);
+    }
+    const pages = (await JA.dict.idbGet('photopages:' + meta.id)) || [];
+    const first = pages.length;
+    let failed = 0;
+    for (let i = 0; i < files.length; i++) {
+      show(`Reading photo ${i + 1} of ${files.length}…`);
+      try {
+        const img = await JA.manga.pageForOcr(files[i], 1568);
+        const blocks = await bg('ocrPage', { image: img.data, kind: 'book' });
+        const text = blocks.map(b => b.text).join('\n');
+        if (!text.trim()) { failed++; continue; }
+        pages.push({ text, at: Date.now() });
+        if (!meta.cover) meta.cover = await thumb(files[i]);
+        await JA.dict.idbSet('photopages:' + meta.id, pages);
+      } catch (e) {
+        failed++;
+        if (/key|API|401|credit/i.test(e.message)) throw e;
+        show(`Photo ${i + 1}: ${e.message}`, 'bad');
+        await new Promise(r => setTimeout(r, 1500));
+      }
+    }
+    await rebuildPhotoBook(meta, pages);
+    const added = pages.length - first;
+    show(added ? `Added ${added} page${added === 1 ? '' : 's'}${failed ? ` (${failed} without readable text)` : ''}.` : 'No text found in those photos.', added ? 'ok' : 'bad');
+    setTimeout(() => status.remove(), 3000);
+    if (!pages.length) { books = books.filter(b => b !== meta); await save(); return; }
+    if (added) { current = null; location.hash = `book=${meta.id}&ch=${first}`; if (location.hash === `#book=${meta.id}&ch=${first}`) route(); }
+    else if (!current) showLibrary();
+  } catch (e) {
+    show(e.message, 'bad');
+    setTimeout(() => status.remove(), 6000);
+    if (meta && !meta.chapters.length) { books = books.filter(b => b !== meta); await save(); }
+  }
+}
+async function rebuildPhotoBook(meta, pages) {
+  meta.chapters = pages.map((p, i) => ({ href: `c${i}.xhtml`, title: `Page ${i + 1}` }));
+  const buf = await JA.epub.fromPages(meta.title, pages.map((p, i) => ({ title: `Page ${i + 1}`, text: p.text })));
+  await JA.dict.idbSet('bookdata:' + meta.id, buf);
+  await save();
+  analyze(meta.id);
+}
+/** Fix a page the OCR got wrong. */
+async function editPhotoPage(meta, ch) {
+  const pages = (await JA.dict.idbGet('photopages:' + meta.id)) || [];
+  if (!pages[ch]) return;
+  const ta = h('textarea', { style: { width: '100%', height: '50vh', fontSize: '16px', fontFamily: 'inherit' } }, pages[ch].text);
+  const dlg = h('dialog', { class: 'scan' }, h('h3', null, `Page ${ch + 1}`), ta,
+    h('div', { class: 'row', style: { justifyContent: 'space-between' } },
+      h('button', { class: 'btn g', onclick: async () => { if (!confirm('Remove this page?')) return; pages.splice(ch, 1); dlg.close(); await finish(Math.max(0, ch - 1)); } }, 'Remove page'),
+      h('span', null, h('button', { class: 'btn g', onclick: () => dlg.close() }, 'Cancel'), ' ',
+        h('button', { class: 'btn', onclick: async () => { pages[ch].text = ta.value; dlg.close(); await finish(ch); } }, 'Save'))));
+  const finish = async go => {
+    await JA.dict.idbSet('photopages:' + meta.id, pages);
+    if (!pages.length) { books = books.filter(b => b !== meta); await save(); location.hash = ''; return; }
+    await rebuildPhotoBook(meta, pages);
+    current = null;
+    openBook(meta.id, go);
+  };
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
 }
 
 // ---------------- library links (OPDS) ----------------
@@ -102,6 +230,7 @@ async function browseLib(lib, url, trail = []) {
 function bookCard(b) {
   const st = b.stats;
   const cover = b.cover ? h('img', { src: b.cover, alt: '' }) : h('div', { class: 'nocover' }, '本');
+  if (b.photo) b.author = `${b.chapters.length} scanned page${b.chapters.length === 1 ? '' : 's'}`;
   const needLine = st ? Object.entries(st.need).map(([t, n]) => (n === null ? null : n === 0 ? `${t}%: already there` : `${t}%: learn ${n} words`)).filter(Boolean).join(' · ') : '';
   const card = h('div', { class: 'book' }, cover,
     h('div', { style: { flex: '1', minWidth: '0' } },
@@ -111,9 +240,11 @@ function bookCard(b) {
         h('div', { class: 'meter' }, h('i', { style: { width: Math.min(100, st.coverage) + '%' } })),
         h('div', { class: 'need' }, `${st.uniqueWords.toLocaleString()} different words, ${st.uniqueKnown.toLocaleString()} known · ${st.tokens >= 1000 ? Math.round(st.tokens / 1000) + 'k' : st.tokens} words long`),
         h('div', { class: 'need' }, needLine),
+        st.freq ? h('div', { class: 'need', title: 'Frequency rank: 1 is the most common word in Japanese. "Typical" is the median of the book\'s different words.' }, freqLine(st.freq)) : null,
       ] : h('div', { class: 'hint', id: 'an-' + b.id }, b.analyzing ? 'Checking coverage…' : 'Coverage not checked yet.'),
       h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: () => { location.hash = `book=${b.id}`; } }, b.pos && b.pos.ch ? `Continue (ch. ${b.pos.ch + 1})` : 'Read'),
+        b.photo ? h('button', { class: 'btn g', onclick: () => pickPhotos(b.id) }, 'Add pages') : null,
         st ? h('button', { class: 'btn g', onclick: () => wordsToLearn(b) }, 'Words to learn') : null,
         h('button', { class: 'btn g', onclick: () => analyze(b.id) }, st ? 'Re-check' : 'Check coverage'),
         st ? h('button', { class: 'btn g', onclick: e => toggleDetail(b, e.target.closest('.book')) }, 'Details') : null,
@@ -154,6 +285,7 @@ async function removeBook(b) {
   books = books.filter(x => x.id !== b.id);
   await save();
   await JA.dict.idbSet('bookdata:' + b.id, null);
+  if (b.photo) await JA.dict.idbSet('photopages:' + b.id, null);
   showLibrary();
 }
 
@@ -314,6 +446,8 @@ function renderReader(ch, frac = 0) {
     h('button', { class: 'btn g', disabled: ch === 0, onclick: () => go(ch - 1) }, '‹'),
     h('button', { class: 'btn g', disabled: ch >= book.spine.length - 1, onclick: () => go(ch + 1) }, '›'),
     h('span', { class: 'sp' }),
+    meta.photo ? h('button', { class: 'btn', title: 'Photograph the next page', onclick: () => pickPhotos(meta.id) }, 'Add page') : null,
+    meta.photo ? h('button', { class: 'btn g', title: 'Correct the text of this page', onclick: () => editPhotoPage(meta, ch) }, 'Edit') : null,
     h('button', { class: 'btn g', title: 'Smaller text', onclick: () => setFont(-1) }, 'A−'),
     h('button', { class: 'btn g', title: 'Larger text', onclick: () => setFont(1) }, 'A+'),
     h('button', { class: 'btn g', title: 'Vertical / horizontal text', onclick: () => { meta.verticalPref = !vertical; save(); renderReader(ch, currentFrac()); } }, vertical ? '横' : '縦'),
