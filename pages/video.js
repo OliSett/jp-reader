@@ -91,7 +91,8 @@ function updateCoverage() {
     el.classList.toggle('i1', r.i1);
     if (r.i1) i1++;
   }
-  $('cov').textContent = tot ? `Episode: ${Math.round((known / tot) * 100)}% of words known · ${i1} lines with exactly one new word (marked i+1)` : `${cues.length} lines`;
+  const ft = window.__jar.freqText ? window.__jar.freqText(window.__jar.freqStats(transcript)) : '';
+  $('cov').textContent = tot ? `Episode: ${Math.round((known / tot) * 100)}% of words known · ${i1} lines with exactly one new word (marked i+1)${ft ? ' · ' + ft : ''}` : `${cues.length} lines`;
 }
 
 function setOffset(v) {

@@ -169,10 +169,15 @@ Answer with the word_check tool.`;
   const OCR_SYSTEM = `You transcribe Japanese manga pages for a learner. Read every speech bubble, thought bubble, caption and narration box, and any sign or note that is meaningful text.
 Copy the text exactly as printed, including kanji and small kana; keep furigana out (use the main text). Ignore sound effects drawn as artwork unless they are plain lettering in a bubble.
 List the blocks in reading order (right to left, top to bottom). Give each block's position as a box in 0-1000 page coordinates. Answer with the page_text tool.`;
-  async function ocrPage({ image }) {
+  const BOOK_SYSTEM = `You transcribe a photo of printed Japanese text for a learner: usually a page or two of a book, sometimes a magazine, a handout or a sign.
+Copy the main text exactly as printed, including kanji, small kana and punctuation. Leave out furigana (the small reading kana beside kanji), page numbers and running headers.
+Japanese books are usually vertical: read the columns from right to left, and if two pages are visible, the right page comes first. Ignore text from a neighbouring page that is cut off at the edge of the photo.
+Make each paragraph one block, in reading order; join the lines inside a paragraph without adding spaces. Give each block's position as a box in 0-1000 photo coordinates. Answer with the page_text tool.`;
+  async function ocrPage({ image, kind }) {
+    const book = kind === 'book';
     const r = await claudeTool({
-      system: OCR_SYSTEM, tool: OCR_TOOL, maxTokens: 3000, model: S.settings.ocrModel || undefined,
-      content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image } }, { type: 'text', text: 'Transcribe this page.' }],
+      system: book ? BOOK_SYSTEM : OCR_SYSTEM, tool: OCR_TOOL, maxTokens: book ? 6000 : 3000, model: S.settings.ocrModel || undefined,
+      content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image } }, { type: 'text', text: book ? 'Transcribe the text in this photo.' : 'Transcribe this page.' }],
     });
     return (r.blocks || []).filter(b => b && b.text && Array.isArray(b.box) && b.box.length === 4)
       .map(b => ({ text: String(b.text).trim(), box: b.box.map(v => Math.max(0, Math.min(1000, +v || 0))), vertical: !!b.vertical }));
@@ -672,6 +677,9 @@ List the blocks in reading order (right to left, top to bottom). Give each block
       return r;
     },
     nextWords: (o) => E.nextWords(o),
+    freqProfile: () => E.freqProfile({ countLearning: S.settings.countLearning !== false }),
+    /** Frequency + coverage of any text (a page, subtitles, a photo) without saving sentences. */
+    mediaStats: ({ text }) => { const r = E.analyzeBook([{ title: '', text }], { countLearning: S.settings.countLearning !== false, bankLimit: 0 }); return { coverage: r.coverage, tokens: r.tokens, uniqueWords: r.uniqueWords, uniqueKnown: r.uniqueKnown, freq: r.freq }; },
     ankiDecks: () => JA.anki.requestPermission().then(() => JA.anki.deckNames()),
     ankiModels: () => JA.anki.modelNames(),
     ankiModelFields: ({ name }) => JA.anki.modelFields(name),
