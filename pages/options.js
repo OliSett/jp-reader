@@ -46,7 +46,8 @@ async function load() {
   $('i1MinRank').value = S.i1MinRank || '';
   $('i1MaxRank').value = S.i1MaxRank || '';
   $('wordAudio').checked = S.wordAudio !== false;
-  for (const k of ['unknown', 'new', 'learning', 'known']) $('c_' + k).value = S.colors[k];
+  for (const k of ['unknown', 'new', 'learning', 'known', 'seen']) $('c_' + k).value = S.colors[k] || JA.DEFAULTS.colors[k];
+  $('lookupKey').value = S.lookupKey ?? 'Shift'; $('hoverPopup').checked = S.hoverPopup !== false; $('trackSeen').checked = S.trackSeen !== false;
   $('showKnown').checked = S.showKnown; $('watchPage').checked = S.watchPage;
   $('autoParse').value = (S.autoParse || []).join('\n');
   $('jitenKey').value = S.jitenKey;
@@ -144,7 +145,10 @@ function collect() {
     i1MinRank: Math.max(0, parseInt($('i1MinRank').value, 10) || 0),
     i1MaxRank: Math.max(0, parseInt($('i1MaxRank').value, 10) || 0),
     wordAudio: $('wordAudio').checked,
-    colors: { unknown: $('c_unknown').value, new: $('c_new').value, learning: $('c_learning').value, known: $('c_known').value },
+    colors: { unknown: $('c_unknown').value, new: $('c_new').value, learning: $('c_learning').value, known: $('c_known').value, seen: $('c_seen').value },
+    lookupKey: $('lookupKey').value,
+    hoverPopup: $('hoverPopup').checked,
+    trackSeen: $('trackSeen').checked,
     showKnown: $('showKnown').checked,
     watchPage: $('watchPage').checked,
     autoParse: $('autoParse').value.split('\n').map(x => x.trim()).filter(Boolean),

@@ -101,8 +101,15 @@
           <label>New <input type="color" id="c_new"></label>
           <label>Learning <input type="color" id="c_learning"></label>
           <label>Known <input type="color" id="c_known"></label>
+          <label>Seen <input type="color" id="c_seen"></label>
         </div>
         <label class="f"><input type="checkbox" id="showKnown"> Also underline known words</label>
+        <label class="f">Look up words by holding
+          <select id="lookupKey" style="display:inline-block;width:auto">
+            <option value="Shift">Shift</option><option value="Alt">Alt</option><option value="Control">Ctrl</option><option value="">No key</option>
+          </select> while the mouse is over them</label>
+        <label class="f"><input type="checkbox" id="hoverPopup"> Also show the popup when the mouse rests on a word (without the key)</label>
+        <label class="f"><input type="checkbox" id="trackSeen"> Mark words I look up as <b>seen</b>, and count them everywhere until I add them to Anki</label>
         <label class="f"><input type="checkbox" id="watchPage"> Keep highlighting new text as it appears (subtitles, infinite scroll)</label>
       </div>
       <div><label class="f">Highlight automatically on these sites <span class="hint">(one URL fragment per line, e.g. syosetu.com)</span></label><textarea id="autoParse" style="min-height:110px"></textarea></div>
@@ -129,10 +136,10 @@
 <script src="../lib/dictionary.js"></script>
 <script src="../lib/frequency.js"></script>
 <script src="../lib/settings.js"></script>
+<script src="api.js"></script>
 <script src="ai-settings.js"></script>
 <script src="sub-settings.js"></script>
 <script src="freq-stats.js"></script>
 <script src="../lib/sync.js"></script>
-<script src="api.js"></script>
 <script src="options.js"></script>
 </body></html>
