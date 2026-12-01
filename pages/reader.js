@@ -605,5 +605,7 @@ window.__jarSource = el => {
   const pg = el && el.closest ? el.closest('.mpage') : null;
   return `${current.meta.title} — ${current.book.spine[current.ch].title}${pg ? ' p.' + (+pg.dataset.key.split(':')[1] + 1) : ''}`;
 };
+// seen words are counted once per chapter per day
+window.__jarSeenKey = () => (current ? `book:${current.meta.id}:${current.ch}` : location.href);
 
 init();

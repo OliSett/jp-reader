@@ -10,7 +10,12 @@
 
 Updating: build again the same way. Your words, settings and the link with Firefox stay.
 
-## New in 1.10.0
+## New in 1.11.0
+- **Seen words**: a word you look up turns purple-dashed everywhere until you add it to Anki, with a "seen N× in the last 30 days" counter.
+- **Hold Shift to look up** (Settings): instant popup for the word under the mouse.
+- **AI check** only removes a highlight when it can point to the real word in the sentence, and has a Keep button.
+
+## 1.10.0
 - **Your words by frequency** (Settings): typical rank of the words you know, and how much of each frequency band you know. Books, videos and the subtitle panel show the typical word rank of what you read or watch.
 - **Scan pages** (in the JP Reader app on the phone): photograph a paper book, the text is read with OCR and becomes a book you can tap.
 

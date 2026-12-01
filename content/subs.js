@@ -329,6 +329,7 @@ video.jar-big.jar-big-top{bottom:auto!important;height:min(calc(100vw / var(--ja
       const i = c ? +c.dataset.i : P.idx;
       return `${document.title}${i >= 0 && P.cues[i] ? ' ' + fmt(P.cues[i].start) : ''} — ${location.href}`;
     };
+    window.__jarSeenKey = () => `subs:${location.href.split('#')[0]}:${P.name}`;
     window.__jarAfterStatus = updateCoverage;
   }
 

@@ -15,7 +15,7 @@ const bgTags = man.background.scripts.map(s => `<script src="/ext/${s}"></script
     if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: '' });
     let body = fs.readFileSync(f);
     const ct = f.endsWith('.js') ? 'application/javascript' : f.endsWith('.css') ? 'text/css' : f.endsWith('.html') ? 'text/html' : 'application/octet-stream';
-    if (f.endsWith('options.html')) body = body.toString().replace('<head>', '<head><script src="/shim.js"></script>' + bgTags + '<script>__phase("ct")</script>').replace(/href="ui.css"/, 'href="/ext/pages/ui.css"').replace(/src="\.\.\/lib/g, 'src="/ext/lib').replace(/src="(api|options|ai-settings|sub-settings)\.js"/g, 'src="/ext/pages/$1.js"');
+    if (f.endsWith('options.html')) body = body.toString().replace('<head>', '<head><script src="/shim.js"></script>' + bgTags + '<script>__phase("ct")</script>').replace(/href="ui.css"/, 'href="/ext/pages/ui.css"').replace(/src="\.\.\/lib/g, 'src="/ext/lib').replace(/src="(api|options|ai-settings|sub-settings|freq-stats)\.js"/g, 'src="/ext/pages/$1.js"');
     return r.fulfill({ body, contentType: ct });
   });
   await page.goto('http://o.test/ext/pages/options.html');

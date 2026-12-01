@@ -60,7 +60,7 @@
   function applyStyle() {
     let st = document.getElementById('jar-style');
     if (!st) { st = document.createElement('style'); st.id = 'jar-style'; (document.head || document.documentElement).appendChild(st); }
-    const c = Object.assign({ unknown: '#e5484d', new: '#3e8ef7', learning: '#f5a524', known: '#2fb26b' }, settings.colors);
+    const c = Object.assign({ unknown: '#e5484d', new: '#3e8ef7', learning: '#f5a524', known: '#2fb26b', seen: '#9b6dff' }, settings.colors);
     st.textContent = `
       .jar-w{cursor:pointer;border-radius:2px;transition:background .15s}
       .jar-w:hover{background:rgba(127,127,127,.18)}
@@ -69,6 +69,7 @@
       .jar-learning{text-decoration:underline dotted 2px ${c.learning};text-underline-offset:3px}
       .jar-known{${settings.showKnown ? `text-decoration:underline 1px ${c.known}88;text-underline-offset:3px` : ''}}
       .jar-unknown.jar-hot{text-decoration-thickness:3px;background:${c.unknown}22}
+      .jar-unknown.jar-seen{text-decoration:underline dashed 2px ${c.seen};text-underline-offset:3px;background:${c.seen}1c}
       .jar-sel{outline:2px solid ${c.new};outline-offset:1px;background:${c.new}22}
       .jar-off .jar-w{text-decoration:none!important;background:none!important;outline:0!important}`;
   }
@@ -220,7 +221,7 @@
         }
       });
       renderPanel();
-      if (!opts.noCount) bankNewSentences();
+      if (!opts.noCount) { bankNewSentences(); reportSeen(); }
     }
   }
 
@@ -234,7 +235,7 @@
       if (s > pos) frag.appendChild(document.createTextNode(text.slice(pos, s)));
       const w = words.get(key);
       const sp = document.createElement('span');
-      sp.className = 'jar-w jar-' + ST[w.st] + (w.sel ? ' jar-sel' : '') + (isHot(w) ? ' jar-hot' : '');
+      sp.className = 'jar-w jar-' + ST[w.st] + (w.sel ? ' jar-sel' : '') + (isHot(w) ? ' jar-hot' : '') + (w.seen ? ' jar-seen' : '');
       sp.dataset.k = key;
       if (tid) sp.dataset.t = tid;
       sp.textContent = text.slice(s, e);
@@ -247,6 +248,37 @@
     if (pos < text.length) frag.appendChild(document.createTextNode(text.slice(pos)));
     node.parentNode.replaceChild(frag, node);
   }
+
+  // ---------- seen words ----------
+  /** Which piece of media this is, for counting each seen word once per media per day. */
+  const seenSource = () => { try { if (window.__jarSeenKey) return window.__jarSeenKey(); } catch { /* fall through */ } return location.href.split('#')[0]; };
+  let seenTimer = null;
+  function reportSeen() {
+    clearTimeout(seenTimer);
+    seenTimer = setTimeout(async () => {
+      const counts = {};
+      for (const [k, w] of words) if (w.seen && w.st === 0 && w.count > 0) counts[k] = w.count;
+      if (!Object.keys(counts).length) return;
+      try { const r = await send({ type: 'seenReport', source: seenSource(), counts }); for (const [k, n] of Object.entries(r)) { const w = words.get(k); if (w) w.sc = n; } } catch { /* ignore */ }
+    }, 600);
+  }
+  async function setSeen(key, on) {
+    const w = words.get(key);
+    if (!w || (on && (w.seen || w.st !== 0))) return;
+    if (!on && !w.seen) return;
+    try {
+      const r = await send({ type: 'markSeen', key, on, source: seenSource(), count: w.count });
+      w.seen = r.seen; w.sc = r.sc;
+      for (const sp of spans.get(key) || []) sp.classList.toggle('jar-seen', w.seen);
+      if (tipKey === key && ui) {
+        const p = ui.tip.querySelector('.seenp');
+        if (p) { if (w.seen) p.replaceWith(seenPill(w)); else p.remove(); }
+        else if (w.seen) { const anchor = ui.tip.querySelector('.fqp') || ui.tip.querySelector('.pill'); if (anchor) anchor.after(seenPill(w)); }
+      }
+      renderPanel();
+    } catch { /* ignore */ }
+  }
+  const seenPill = w => h('span', { class: 'pill seenp', title: 'You looked this word up before. Counted every time it appears in what you read or watch, until you add it to Anki.' }, `Seen ${w.sc || 1}× in the last 30 days`);
 
   /** Where a card came from: the page, or what the hosting page (video player, reader) says. */
   function sourceFor(el) {
@@ -434,7 +466,7 @@
     .pill{display:inline-block;font-size:11px;border-radius:9px;padding:1px 8px;margin-top:4px}
     .s0{background:#e5484d33;color:#ff9b9e}.s1{background:#3e8ef733;color:#9cc4ff}.s2{background:#f5a52433;color:#ffd38a}.s3,.s4{background:#2fb26b33;color:#8fe0b2}
     input[type=checkbox]{margin:3px 0 0}
-    .kh{color:#9aa3ad;font-size:12px;margin-top:2px}.star{color:#f5c542}.fq{color:#7d8590;margin-left:4px}.fqp{background:#ffffff14;color:#cfd3da;margin-left:6px}
+    .kh{color:#9aa3ad;font-size:12px;margin-top:2px}.star{color:#f5c542}.fq{color:#7d8590;margin-left:4px}.fqp{background:#ffffff14;color:#cfd3da;margin-left:6px}.sn{color:#b9a3ff}.seenp{background:#9b6dff2e;color:#d6c6ff;margin-left:6px}
   `;
 
   function buildUI() {
@@ -521,7 +553,7 @@
         const it = h('label', { class: 'it' },
           h('input', { type: 'checkbox', checked: w.sel, onchange: e => { toggleSelect(k, e.target.checked); renderButtons(); } }),
           h('div', null, isHot(w) ? h('span', { class: 'star', title: 'Very common word' }, '★ ') : null, h('span', { class: 'w' }, w.w), h('span', { class: 'r' }, w.r)),
-          h('span', { class: 'c' }, `×${w.count}`, w.f ? h('span', { class: 'fq' }, ' ' + fmtRank(w.f)) : null),
+          h('span', { class: 'c' }, `×${w.count}`, w.f ? h('span', { class: 'fq' }, ' ' + fmtRank(w.f)) : null, w.seen && w.st === 0 ? h('span', { class: 'sn', title: 'Seen in the last 30 days' }, ` · seen ${w.sc || 1}×`) : null),
           h('div', { class: 'm' }, w.g || (w.u ? '(not in dictionary)' : '')));
         it.addEventListener('mouseenter', () => { if (w.el) w.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
         ui.list.appendChild(it);
@@ -539,7 +571,7 @@
 
   // ---------- word popup ----------
   let tipKey = null, tipTimer = null;
-  function showTip(sp) {
+  function showTip(sp, opts = {}) {
     const key = sp.dataset.k, w = words.get(key);
     if (!w || !ui) return;
     tipKey = key;
@@ -555,10 +587,12 @@
       h('div', { class: 'm' }, w.g || (w.u ? 'Not in the dictionary.' : 'No dictionary loaded — import JMdict in Settings for meanings.')),
       h('span', { class: 'pill s' + w.st }, ST_LABEL[w.st]),
       w.f ? h('span', { class: 'pill fqp', title: 'Rank in your frequency list (1 = most common)' }, `${isHot(w) ? '★ ' : ''}Frequency ${fmtRank(w.f)}`) : null,
+      w.seen && w.st === 0 ? seenPill(w) : null,
       h('div', { class: 'row', style: { marginTop: '8px' } },
         h('button', { class: 'b a', onclick: () => { addToAnki([key]); hideTip(); } }, '＋ Anki'),
         h('button', { class: 'b g k', onclick: () => { markKnown([key]); hideTip(); } }, 'Known'),
-        h('button', { class: 'b g s', onclick: () => { toggleSelect(key); renderPanel(); hideTip(); } }, w.sel ? 'Unselect' : 'Select'))].filter(Boolean));
+        h('button', { class: 'b g s', onclick: () => { toggleSelect(key); renderPanel(); hideTip(); } }, w.sel ? 'Unselect' : 'Select'),
+        w.seen && w.st === 0 ? h('button', { class: 'b g', title: 'Stop marking this word as seen', onclick: () => { setSeen(key, false); hideTip(); } }, 'Not seen') : null)].filter(Boolean));
     const place = () => {
       const r = sp.getBoundingClientRect();
       t.style.display = 'block';
@@ -568,7 +602,11 @@
     };
     place();
     if (settings && settings.aiKey && settings.aiHover !== false) aiForTip(sp, w, surf, place);
+    // looked up on purpose (key held) or rested on for a moment: it's a word you've now seen
+    clearTimeout(seenMarkTimer);
+    if (settings.trackSeen !== false && w.st === 0 && !w.seen) seenMarkTimer = setTimeout(() => { if (tipKey === key) setSeen(key, true); }, opts.now ? 0 : 700);
   }
+  let seenMarkTimer = null;
 
   /** Ask the AI what the word means in this sentence; if it isn't a word here, remove the highlight. */
   async function aiForTip(sp, w, surf, place) {
@@ -581,6 +619,7 @@
     try { r = await send({ type: 'aiExplain', word: w.w, reading: w.r, surface: surf, sentence, gloss: w.g }); }
     catch (e) { if (box.isConnected) { box.replaceChildren(h('span', { class: 'ai-l' }, 'AI'), ' ' + e.message); place(); } return; }
     const still = tipKey === key && box.isConnected;
+    if (!r.valid && (await browser.storage.local.get('aiKeep:' + sentence + '\u0000' + surf))['aiKeep:' + sentence + '\u0000' + surf]) r = { ...r, valid: true, word: w.w, reading: w.r, meaning: r.meaning || w.g, note: '' };
     if (r.valid) {
       if (!still) return;
       box.replaceChildren(h('span', { class: 'ai-l' }, 'AI'), ' ',
@@ -607,11 +646,24 @@
     }
     await browser.storage.local.set(save);
     if (still) {
+      const undo = h('button', { class: 'b g', style: { marginTop: '8px' }, title: 'The AI was wrong: keep the original highlight here' }, 'Keep 「' + surf + '」');
+      undo.onclick = async () => {
+        const st = await browser.storage.local.get(['aiIgnore', 'aiAdd']);
+        const ig2 = (st.aiIgnore || []).filter(x => !(x[0] === sentence && x[1] === surf));
+        aiAdd = (st.aiAdd || []).filter(x => !(x[0] === sentence && act && x[1] === act.text));
+        setIgnore(ig2);
+        await browser.storage.local.set({ aiIgnore: ig2, aiAdd, ['aiKeep:' + sentence + '\u0000' + surf]: 1 });
+        // highlight this sentence again the normal way
+        for (const x of [...block.querySelectorAll('.jar-w')]) unhighlight(x, true);
+        block.normalize();
+        await processNodes(textNodes(block), { noCount: true });
+        hideTip();
+      };
       t.replaceChildren(h('div', { class: 'ai' }, h('span', { class: 'ai-l' }, 'AI'),
         ` 「${surf}」 isn't a word in this sentence` + (r.partOf ? ` — it's part of 「${r.partOf}」.` : '.')
-        + (marked ? ` Highlighted 「${act.text}」 instead${act.info.g ? ' (' + act.info.g + ')' : ''}.` : act && act.inAnki ? ` 「${act.text}」 is already in Anki.` : ' Highlight removed.')));
+        + (marked ? ` Highlighted 「${act.text}」 instead${act.info.g ? ' (' + act.info.g + ')' : ''}.` : act && act.inAnki ? ` 「${act.text}」 is already in Anki.` : ' Highlight removed.')), undo);
       place();
-      setTimeout(() => { if (tipKey === key) hideTip(); }, 4500);
+      setTimeout(() => { if (tipKey === key && !ui.tip.matches(':hover')) hideTip(); }, 6000);
     }
   }
 
@@ -678,10 +730,29 @@
 
   function hideTip() { if (ui) ui.tip.style.display = 'none'; tipKey = null; }
 
+  // ---------- hover / hold-a-key lookup ----------
+  const keyHeld = e => { const k = settings && settings.lookupKey; return k === 'Shift' ? e.shiftKey : k === 'Alt' ? e.altKey : k === 'Control' ? e.ctrlKey : false; };
+  let mouseX = -1, mouseY = -1;
+  document.addEventListener('mousemove', e => {
+    mouseX = e.clientX; mouseY = e.clientY;
+    if (!keyHeld(e)) return;
+    const sp = e.target.closest && e.target.closest('.jar-w');
+    if (sp && sp.dataset.k !== tipKey) { clearTimeout(tipTimer); showTip(sp, { now: true }); }
+  }, { passive: true });
+  document.addEventListener('keydown', e => {
+    if (!settings || !settings.lookupKey || e.key !== settings.lookupKey || e.repeat) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    const el = mouseX >= 0 && document.elementFromPoint(mouseX, mouseY);
+    const sp = el && el.closest && el.closest('.jar-w');
+    if (sp) { clearTimeout(tipTimer); showTip(sp, { now: true }); }
+  });
   document.addEventListener('mouseover', e => {
     const sp = e.target.closest && e.target.closest('.jar-w');
     clearTimeout(tipTimer);
-    if (sp) tipTimer = setTimeout(() => showTip(sp), 250);
+    if (!sp) return;
+    if (keyHeld(e)) showTip(sp, { now: true });
+    else if (!settings || settings.hoverPopup !== false) tipTimer = setTimeout(() => showTip(sp), 250);
   });
   document.addEventListener('mouseout', e => {
     const sp = e.target.closest && e.target.closest('.jar-w');

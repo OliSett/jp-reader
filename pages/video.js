@@ -259,6 +259,7 @@ window.__jarSource = el => {
   const i = c ? +c.dataset.i : cur;
   return `${videoName || subName}${i >= 0 && cues[i] ? ' ' + JA.subs.fmt(cues[i].start) : ''}`;
 };
+window.__jarSeenKey = () => `video:${videoName || subName}`;
 window.__jarAfterStatus = updateCoverage;
 
 

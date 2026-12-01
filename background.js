@@ -64,8 +64,16 @@
 
   // ---------- AI: what a word means in this sentence (and whether it's a word at all) ----------
   const AI_SYSTEM = `You help a learner reading Japanese. A tool cut a piece of text out of a sentence as one word and guessed its dictionary entry.
-Decide whether the highlighted text, exactly as cut, is a real word here (an inflected form counts).
-It is NOT valid when it is only part of a longer word or name (e.g. 和 inside the name 和真, 一歳 inside 二一歳) or when it joins pieces of two different words (e.g. よカ in よカズマ).
+Your job is only to check where the cut starts and ends. Decide whether the highlighted text, exactly as cut, is one complete word in this sentence.
+VALID (valid = true) — this is by far the most common case:
+- any complete word, in any inflected form (食べた, 行かなかった, 美しく, 静かに)
+- particles, auxiliaries and endings cut on their own (は, が, ます, です, ない, た, て, よね, っけ)
+- words written in kana or katakana, onomatopoeia, interjections, and names cut whole
+- a complete word whose dictionary guess is the wrong entry or wrong sense (e.g. ます guessed as 鱒): the cut is fine, so answer valid and give the right word and meaning yourself
+NOT VALID only when you are sure the boundary is wrong:
+- the cut is only part of a longer word or name (和 inside the name 和真, 一歳 inside 二一歳)
+- the cut joins pieces of two different words (よカ in よカズマ)
+If you are unsure, answer valid. When not valid, actual_text must be the real word as it is written in the sentence and must overlap the highlighted text.
 Answer with the word_check tool.`;
   const aiCache = new Map();
   /**
@@ -113,7 +121,8 @@ Answer with the word_check tool.`;
     input_schema: {
       type: 'object',
       properties: {
-        valid: { type: 'boolean', description: 'true if the highlighted text, exactly as cut, is a real word here (inflected forms count)' },
+        boundary: { type: 'string', description: 'one short line: what complete word is written at this spot, and whether the cut matches its boundaries' },
+        valid: { type: 'boolean', description: 'true if the highlighted text, exactly as cut, is one complete word here (inflected forms, particles and auxiliaries count; a wrong dictionary guess does NOT make it invalid)' },
         word: { type: 'string', description: 'dictionary form' },
         reading: { type: 'string', description: 'reading in hiragana' },
         meaning: { type: 'string', description: 'short English meaning as used in this sentence, max 12 words' },
@@ -137,10 +146,88 @@ Answer with the word_check tool.`;
     });
     const out = { valid: r.valid !== false, word: r.word || word, reading: r.reading || '', meaning: r.meaning || '', note: r.note || '', partOf: r.part_of || '' };
     const at = String(r.actual_text || '').trim();
-    if (!out.valid && at && at !== surface && sentence.includes(at)) out.actual = aiActualWord(at, r);
+    // Only take the highlight away when the AI names a different word that really sits on top of this one in the sentence.
+    // "Not valid" without that proof is usually the model reacting to a wrong dictionary guess, so the word stays.
+    if (!out.valid) {
+      const overlaps = at && at !== surface && sentence.includes(at) && overlapIn(sentence, surface, at);
+      if (overlaps) out.actual = aiActualWord(at, r);
+      else {
+        out.valid = true;
+        if (!r.meaning || r.word === r.part_of) { out.word = word; out.meaning = r.meaning || gloss || ''; }
+      }
+    }
     aiCache.set(ck, out);
     if (aiCache.size > 1000) aiCache.delete(aiCache.keys().next().value);
     return out;
+  }
+
+  /** Do `a` and `b` overlap somewhere in the sentence (each at one of its occurrences)? */
+  function overlapIn(sentence, a, b) {
+    for (let i = sentence.indexOf(a); i >= 0; i = sentence.indexOf(a, i + 1))
+      for (let j = sentence.indexOf(b); j >= 0; j = sentence.indexOf(b, j + 1))
+        if (i < j + b.length && j < i + a.length) return true;
+    return false;
+  }
+
+  // ---------- seen words: hovered words not in Anki yet, counted in everything you read and watch ----------
+  const SEEN = { data: null, src: null, timer: null };
+  const dayNo = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 864e5);
+  async function seenLoad() {
+    if (!SEEN.data) {
+      const r = await browser.storage.local.get(['seenWords', 'seenSrc']);
+      SEEN.data = r.seenWords || {};
+      SEEN.src = r.seenSrc || { day: dayNo(), m: {} };
+    }
+    if (SEEN.src.day !== dayNo()) SEEN.src = { day: dayNo(), m: {} };
+  }
+  function seenSave() {
+    clearTimeout(SEEN.timer);
+    SEEN.timer = setTimeout(() => browser.storage.local.set({ seenWords: SEEN.data, seenSrc: SEEN.src }).catch(() => {}), 250);
+  }
+  /** Times seen in the last 30 days (today included). */
+  function seen30(e) {
+    if (!e) return 0;
+    const from = dayNo() - 29;
+    let n = 0;
+    for (const [d, c] of Object.entries(e.d)) if (+d >= from) n += c;
+    return n;
+  }
+  function seenAdd(key, source, total) {
+    const e = SEEN.data[key];
+    if (!e || !(total > 0)) return;
+    const id = source + '\u0000' + key;
+    const prev = SEEN.src.m[id] || 0;
+    if (total <= prev) return;
+    SEEN.src.m[id] = total;
+    const d = dayNo();
+    e.d[d] = (e.d[d] || 0) + (total - prev);
+    for (const x of Object.keys(e.d)) if (+x < d - 60) delete e.d[x];
+  }
+  async function markSeen({ key, source, count, on = true }) {
+    await seenLoad();
+    if (!on) { delete SEEN.data[key]; seenSave(); return { seen: false, sc: 0 }; }
+    if (!SEEN.data[key]) SEEN.data[key] = { t: Date.now(), d: {} };
+    seenAdd(key, source || '', Math.max(1, count || 1));
+    seenSave();
+    return { seen: true, sc: seen30(SEEN.data[key]) };
+  }
+  /** A page / subtitles / chapter reports how often each word appears in it; seen words not in Anki get counted (once per source per day). */
+  async function seenReport({ source, counts }) {
+    await seenLoad();
+    const out = {};
+    for (const [k, n] of Object.entries(counts || {})) {
+      if (!SEEN.data[k] || statusForKey(k) !== 0) continue;
+      seenAdd(k, source || '', n);
+      out[k] = seen30(SEEN.data[k]);
+    }
+    seenSave();
+    return out;
+  }
+  async function tokenizeSeen(texts) {
+    await seenLoad();
+    const r = E.tokenizeTexts(texts);
+    for (const [k, w] of Object.entries(r.words)) if (SEEN.data[k]) { w.seen = true; w.sc = seen30(SEEN.data[k]); }
+    return r;
   }
 
   // ---------- manga OCR: Claude reads the page image ----------
@@ -637,7 +724,9 @@ Make each paragraph one block, in reading order; join the lines inside a paragra
     async retryData() { S.dataError = ''; S.dataReady = JA.safariData.ensure(E, true).then(() => status('ready'), e => { S.dataError = e.message; }); await S.dataReady; return summary(); },
     async reloadFrequency() { const f = await JA.dict.idbGet('freq'); if (f) E.freq.load(f); broadcast({ type: 'jar-statuses-changed' }); return summary(); },
     downloadJitenFrequency: () => downloadJitenFrequency(),
-    tokenize: ({ texts }) => E.tokenizeTexts(texts),
+    tokenize: ({ texts }) => tokenizeSeen(texts),
+    markSeen: m => markSeen(m),
+    seenReport: m => seenReport(m),
     aiExplain: m => aiExplain(m),
     jimaku: m => jimaku(m),
     ocrPage: m => ocrPage(m),
